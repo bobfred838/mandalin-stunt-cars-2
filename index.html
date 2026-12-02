@@ -3,2412 +3,1530 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AeroCrash 3D - Physics Destruction Sandbox</title>
+    <title>Voxel Demolition Physics Sandbox</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <style>
-        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
         body, html {
             margin: 0;
             padding: 0;
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background-color: #0b1120;
             font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
             color: #f8fafc;
         }
+
         #canvas-container {
-            position: fixed;
+            position: absolute;
             inset: 0;
-            width: 100vw;
-            height: 100vh;
+            width: 100%;
+            height: 100%;
             z-index: 1;
         }
+
         canvas {
             display: block;
             width: 100%;
             height: 100%;
+            cursor: crosshair;
         }
+
         .glass-panel {
             background: rgba(15, 23, 42, 0.78);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
         }
+
         .tool-btn {
-            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
         }
+
         .tool-btn:hover {
             transform: translateY(-2px);
-            border-color: rgba(56, 189, 248, 0.5);
+            background: rgba(51, 65, 85, 0.85);
         }
+
         .tool-btn.active {
-            background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(37, 99, 235, 0.45));
-            border-color: #38bdf8;
-            box-shadow: 0 0 16px rgba(56, 189, 248, 0.4);
+            background: linear-gradient(135deg, #f97316, #ea580c);
+            border-color: #fdba74;
+            color: white;
+            box-shadow: 0 0 20px rgba(249, 115, 22, 0.45);
+            transform: translateY(-3px);
         }
-        .spawn-card {
-            transition: all 0.16s ease;
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
         }
-        .spawn-card:hover {
-            transform: scale(1.03);
-            border-color: #38bdf8;
-            background: rgba(30, 41, 59, 0.9);
+
+        /* Pulse animation for Architect Vision active state */
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(16, 185, 129, 0.8); box-shadow: 0 0 15px rgba(16, 185, 129, 0.3); }
+            50% { border-color: rgba(52, 211, 153, 1); box-shadow: 0 0 25px rgba(16, 185, 129, 0.6); }
         }
-        .mono { font-family: 'JetBrains Mono', monospace; }
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 99px; }
-        ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.8); border-radius: 99px; }
-        #crosshair {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            pointer-events: none;
-            z-index: 15;
-            transition: opacity 0.2s;
+
+        .architect-active {
+            background: linear-gradient(135deg, #059669, #10b981) !important;
+            animation: pulse-border 2s infinite;
         }
     </style>
 </head>
 <body>
-    <!-- 3D Viewport -->
+
+    <!-- 3D Viewport Container -->
     <div id="canvas-container"></div>
 
-    <!-- Center Crosshair -->
-    <div id="crosshair" class="opacity-60">
-        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <circle cx="14" cy="14" r="10" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3"/>
-            <circle cx="14" cy="14" r="2" fill="#f43f5e"/>
-            <line x1="14" y1="0" x2="14" y2="5" stroke="#38bdf8" stroke-width="1.5"/>
-            <line x1="14" y1="23" x2="14" y2="28" stroke="#38bdf8" stroke-width="1.5"/>
-            <line x1="0" y1="14" x2="5" y2="14" stroke="#38bdf8" stroke-width="1.5"/>
-            <line x1="23" y1="14" x2="28" y2="14" stroke="#38bdf8" stroke-width="1.5"/>
-        </svg>
-    </div>
-
-    <!-- Top Header & Telemetry Bar -->
-    <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <!-- Brand & Live Stats -->
-        <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-4 pointer-events-auto">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/30">
-                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-none">AEROCRASH <span class="text-sky-400">3D</span></h1>
-                    <p class="text-[10px] text-slate-400 font-semibold tracking-wider uppercase mt-0.5">Dual Airport &amp; 2-Level Terminal</p>
-                </div>
-            </div>
-
-            <div class="h-7 w-px bg-slate-700/70 hidden sm:block"></div>
-
-            <div class="hidden md:flex items-center gap-4 text-xs mono">
-                <div>
-                    <span class="text-slate-400 block text-[10px]">VOXELS</span>
-                    <span id="stat-voxels" class="text-sky-400 font-bold">0</span>
-                </div>
-                <div>
-                    <span class="text-slate-400 block text-[10px]">DEBRIS</span>
-                    <span id="stat-debris" class="text-amber-400 font-bold">0</span>
-                </div>
-                <div>
-                    <span class="text-slate-400 block text-[10px]">FPS</span>
-                    <span id="stat-fps" class="text-emerald-400 font-bold">60</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Simulation Controls -->
-        <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto flex-wrap">
-            <button id="btn-walk" onclick="toggleWalkMode()" class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 flex items-center gap-1.5 transition" title="First-Person Walk Mode (V)">
-                <span>🚶 Walk</span>
-                <span class="text-[10px] opacity-70">[V]</span>
-            </button>
-
-            <button id="btn-elevator" onclick="triggerNearestElevator()" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 flex items-center gap-1.5 transition" title="Call or Ride Building Elevator (F)">
-                <span>🛗 Lift</span>
-                <span class="text-[10px] opacity-70">[F]</span>
-            </button>
-
-            <button id="btn-drive" onclick="toggleVehicleControl()" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5 transition" title="Board / Drive Nearest Vehicle (E)">
-                <span>✈️ Board / Drive</span>
-                <span class="text-[10px] opacity-70">[E]</span>
-            </button>
-
-            <button id="btn-slowmo" onclick="toggleSlowMo()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-600/50 flex items-center gap-1.5 transition" title="Slow Motion (T)">
-                <span>⏱️ <span id="slowmo-label">1.0x</span></span>
-            </button>
-
-            <button onclick="clearLooseDebris()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 text-amber-300 border border-slate-600/50 transition" title="Clear Loose Debris">
-                🧹 Debris
-            </button>
-
-            <button onclick="resetWorld()" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 transition" title="Reset World (R)">
-                🔄 Reset
-            </button>
-
-            <button onclick="toggleHelp()" class="w-8 h-8 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 text-sky-300 border border-slate-600/50 flex items-center justify-center transition" title="Controls & Help">
-                ?
-            </button>
-        </div>
-    </div>
-
-    <!-- Vehicle / Aircraft Flight HUD (Visible when driving/flying) -->
-    <div id="vehicle-hud" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-2xl px-5 py-3 border-emerald-500/40 pointer-events-none">
-        <div class="flex items-center gap-5">
+    <!-- Top HUD: Title, Live Stats & Structure Controls -->
+    <div class="fixed top-3 left-3 right-3 z-10 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+        
+        <!-- Brand & Live Telemetry -->
+        <div class="glass-panel rounded-xl px-4 py-3 pointer-events-auto flex flex-col gap-1.5">
             <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                <span id="veh-name" class="text-xs font-black uppercase tracking-wider text-emerald-300">BOEING 747</span>
+                <span class="inline-block w-3 h-3 rounded-full bg-orange-500 animate-pulse"></span>
+                <h1 class="text-sm sm:text-base font-extrabold tracking-wider uppercase text-slate-100">Voxel Demolition Lab</h1>
             </div>
-            <div class="text-xs mono flex items-center gap-4">
-                <div><span class="text-slate-400">SPD:</span> <span id="veh-speed" class="text-white font-bold">0</span> <span class="text-slate-500">kts</span></div>
-                <div><span class="text-slate-400">ALT:</span> <span id="veh-alt" class="text-sky-400 font-bold">0</span> <span class="text-slate-500">ft</span></div>
-                <div><span class="text-slate-400">HULL:</span> <span id="veh-hp" class="text-emerald-400 font-bold">100%</span></div>
-            </div>
-            <div class="text-[11px] text-slate-300 bg-slate-800/90 px-2.5 py-1 rounded-lg border border-slate-600/50">
-                <span id="veh-controls-hint">W/S Throttle • A/D Turn • Space/Shift Pitch • [E] Exit</span>
+            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-300 mono">
+                <div>VOXELS: <span id="stat-voxels" class="text-orange-400 font-bold">0</span></div>
+                <span class="text-slate-600">|</span>
+                <div>FALLING CLUSTERS: <span id="stat-clusters" class="text-amber-400 font-bold">0</span></div>
+                <span class="text-slate-600">|</span>
+                <div>DEBRIS: <span id="stat-particles" class="text-cyan-400 font-bold">0</span></div>
             </div>
         </div>
-    </div>
 
-    <!-- Walk Mode HUD Banner -->
-    <div id="walk-hud" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-2xl px-5 py-2.5 border-indigo-500/40 pointer-events-none">
-        <div class="flex items-center gap-4 text-xs">
-            <span class="font-black uppercase tracking-wider text-indigo-300">🚶 WALK MODE (SOLID COLLISION)</span>
-            <span id="walk-floor-badge" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30">GROUND / ARRIVALS</span>
-            <span class="text-slate-300">WASD Move • Space Jump • Mouse Look • [F] Ride Elevator • [E] Board • [V] Exit</span>
-        </div>
-    </div>
-
-    <!-- Gate Boarding / Elevator Prompt Toast -->
-    <div id="gate-prompt" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-25 glass-panel rounded-2xl px-5 py-2.5 border-sky-400/60 bg-slate-900/90 pointer-events-none">
-        <div class="flex items-center gap-2.5 text-xs font-bold text-sky-300">
-            <span class="text-base">🛫</span>
-            <span id="gate-prompt-text">Press [E] to Board Aircraft</span>
-        </div>
-    </div>
-
-    <!-- Toast Notification Banner -->
-    <div id="toast-box" class="fixed top-20 right-4 z-30 flex flex-col gap-2 pointer-events-none"></div>
-
-    <!-- Bottom Arsenal & Spawner Dock -->
-    <div class="fixed bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2 pointer-events-none">
-        <!-- Expandable Spawner Drawer -->
-        <div id="spawner-drawer" class="hidden glass-panel rounded-2xl p-3 w-full max-w-4xl pointer-events-auto">
-            <div class="flex items-center justify-between mb-2">
-                <div class="flex items-center gap-2">
-                    <span class="text-xs font-black uppercase tracking-wider text-sky-400">Spawn Aircraft, Vehicles &amp; Buildings</span>
-                    <span class="text-[11px] text-slate-400">(Click an item, then click anywhere on the map to place)</span>
-                </div>
-                <button onclick="toggleSpawnerDrawer()" class="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded-lg bg-slate-800">✕ Close</button>
-            </div>
-            <div id="spawn-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1"></div>
-        </div>
-
-        <!-- Main Weapon & Action Bar -->
-        <div class="glass-panel rounded-2xl p-2 flex items-center gap-1.5 sm:gap-2 pointer-events-auto overflow-x-auto max-w-full">
-            <button onclick="selectTool('rocket')" id="tool-rocket" class="tool-btn active px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">🚀</span>
-                <span class="text-[10px] font-bold mt-0.5">Rocket [1]</span>
+        <!-- Structure Presets & Architect Vision -->
+        <div class="glass-panel rounded-xl p-2 pointer-events-auto flex flex-wrap items-center gap-2">
+            <!-- Architect Vision Toggle -->
+            <button id="btn-architect" onclick="toggleArchitectVision()" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-100 flex items-center gap-1.5 transition">
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                <span>Architect Vision [V]</span>
             </button>
 
-            <button onclick="selectTool('cannon')" id="tool-cannon" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">💥</span>
-                <span class="text-[10px] font-bold mt-0.5">Cannon [2]</span>
-            </button>
+            <!-- Building Preset Selector -->
+            <select id="preset-select" onchange="loadBuildingPreset(this.value)" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800/90 border border-slate-600 text-slate-100 focus:outline-none focus:border-orange-500 cursor-pointer">
+                <option value="office">🏢 3-Story Office Building</option>
+                <option value="bridge">🌉 Steel Suspension Bridge</option>
+                <option value="tower">🗼 Reinforced Radio Tower</option>
+                <option value="warehouse">🏭 Industrial Warehouse</option>
+            </select>
 
-            <button onclick="selectTool('laser')" id="tool-laser" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">⚡</span>
-                <span class="text-[10px] font-bold mt-0.5">Laser [3]</span>
-            </button>
-
-            <button onclick="selectTool('c4')" id="tool-c4" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">🧨</span>
-                <span class="text-[10px] font-bold mt-0.5">C4 [4]</span>
-            </button>
-
-            <button onclick="detonateAllC4()" id="btn-detonate" class="tool-btn px-3 py-2 rounded-xl border border-rose-500/50 bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 flex flex-col items-center min-w-[70px]">
-                <span class="text-base">🔥</span>
-                <span class="text-[10px] font-bold mt-0.5">Detonate [C]</span>
-            </button>
-
-            <button onclick="selectTool('blackhole')" id="tool-blackhole" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">🌀</span>
-                <span class="text-[10px] font-bold mt-0.5">Imploder [5]</span>
-            </button>
-
-            <button onclick="selectTool('meteor')" id="tool-meteor" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">☄️</span>
-                <span class="text-[10px] font-bold mt-0.5">Meteor [6]</span>
-            </button>
-
-            <button onclick="selectTool('plasma')" id="tool-plasma" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">🔮</span>
-                <span class="text-[10px] font-bold mt-0.5">Plasma [7]</span>
-            </button>
-
-            <button onclick="selectTool('vortex')" id="tool-vortex" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">🌪️</span>
-                <span class="text-[10px] font-bold mt-0.5">Vortex [8]</span>
-            </button>
-
-            <button onclick="selectTool('cluster')" id="tool-cluster" class="tool-btn px-3 py-2 rounded-xl border border-slate-700/70 bg-slate-800/60 flex flex-col items-center min-w-[66px]">
-                <span class="text-base">💣</span>
-                <span class="text-[10px] font-bold mt-0.5">Cluster [9]</span>
-            </button>
-
-            <div class="h-8 w-px bg-slate-700/70 mx-1"></div>
-
-            <button onclick="toggleSpawnerDrawer()" id="btn-spawner" class="px-3.5 py-2 rounded-xl border border-sky-500/50 bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 flex flex-col items-center min-w-[76px] transition">
-                <span class="text-base">🏗️</span>
-                <span class="text-[10px] font-bold mt-0.5">Spawn [B]</span>
+            <!-- Reset Button -->
+            <button onclick="resetCurrentBuilding()" class="px-3 py-2 rounded-lg text-xs font-bold bg-rose-600/85 hover:bg-rose-500 border border-rose-400/40 text-white flex items-center gap-1 transition shadow-md">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Reset [R]</span>
             </button>
         </div>
     </div>
 
-    <!-- Help & Controls Modal -->
-    <div id="help-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="glass-panel rounded-3xl max-w-lg w-full p-6 border-slate-600/50">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-lg font-black text-white flex items-center gap-2">
-                    <span class="text-sky-400">✈️</span> AeroCrash 3D Controls &amp; Guide
-                </h2>
-                <button onclick="toggleHelp()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
-            </div>
-            <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
-                <div class="p-3 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                    <p class="font-bold text-sky-400 mb-1">🏢 2-Level International Airport &amp; Solid Collision</p>
-                    <p>• Press <strong>[V]</strong> to enter Walk Mode with solid wall, floor, stair &amp; elevator collision.<br>
-                    • <strong>Level 1 (Arrivals):</strong> Watch animated suitcases on the Baggage Claim Carousels.<br>
-                    • <strong>Level 2 (Departures):</strong> Ride the yellow escalator or press <strong>[F]</strong> inside any glass elevator (Terminal, ATC Towers, Skyscrapers) to reach upper floors, then walk down Jetbridge Gates A1–A4 and press <strong>[E]</strong> to board planes!</p>
-                </div>
-                <div class="p-3 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                    <p class="font-bold text-amber-400 mb-1">💥 Expanded Arsenal &amp; Blast Craters</p>
-                    <p>• <strong>Left-Click:</strong> Fire Rocket [1], Cannon [2], Laser [3], C4 [4], Imploder [5], Meteor [6], Plasma [7], Gravity Vortex [8], or Cluster Launcher [9]. Ground impacts carve persistent 3D craters!<br>
-                    • <strong>Right-Drag / WASD:</strong> Orbit &amp; pan camera (or Mouse Look in Walk Mode).</p>
-                </div>
-                <div class="p-3 rounded-xl bg-slate-800/70 border border-slate-700/60">
-                    <p class="font-bold text-emerald-400 mb-1">🛩️ Flying &amp; Driving (16+ Aircraft &amp; Vehicles)</p>
-                    <p>• Press <strong>[E]</strong> near any plane, jetbridge gate, helicopter, or car to take control.<br>
-                    • <strong>Airplanes:</strong> <code>W/S</code> Throttle, <code>A/D</code> Turn/Bank, <code>Space</code> Pitch Up, <code>Shift</code> Pitch Down.<br>
-                    • <strong>Cars &amp; Trucks:</strong> <code>W/S</code> Drive/Reverse, <code>A/D</code> Steer, <code>Space</code> Boost.</p>
-                </div>
-            </div>
-            <button onclick="toggleHelp()" class="mt-5 w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs uppercase tracking-wider transition">
-                Got It — Let's Crash!
-            </button>
+    <!-- Architect Vision Legend (Visible only when Architect Vision is ON) -->
+    <div id="architect-legend" class="hidden fixed top-20 right-3 z-10 glass-panel rounded-xl p-3 text-xs pointer-events-none">
+        <div class="font-bold text-emerald-400 uppercase tracking-wider mb-1.5">Structural Load Heatmap</div>
+        <div class="flex items-center gap-2 mb-1"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span> Well Supported (Low Load)</div>
+        <div class="flex items-center gap-2 mb-1"><span class="w-3 h-3 rounded-sm bg-yellow-400 inline-block"></span> Strained (Medium Load)</div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-rose-500 inline-block"></span> Critical Load-Bearing Pillar</div>
+    </div>
+
+    <!-- Material Key & Controls Help (Bottom Left, collapsible/compact) -->
+    <div class="fixed bottom-24 sm:bottom-4 left-3 z-10 glass-panel rounded-xl p-3 text-xs hidden md:block pointer-events-none max-w-xs">
+        <div class="font-bold text-slate-300 uppercase tracking-wider mb-1.5">Material Properties</div>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-1 mb-2.5 text-[11px]">
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#8e959e] inline-block"></span> Concrete (Heavy)</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#2c4257] inline-block"></span> Steel (Ultra-Strong)</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#a36b3e] inline-block"></span> Wood (Splinters)</div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-[#38bdf8] inline-block"></span> Glass (Fragile)</div>
         </div>
+        <div class="border-t border-slate-700/80 pt-2 text-[11px] text-slate-400 space-y-0.5">
+            <div><strong class="text-slate-200">Left-Click / Drag:</strong> Use Tool</div>
+            <div><strong class="text-slate-200">Right-Click Drag:</strong> Orbit Camera</div>
+            <div><strong class="text-slate-200">Scroll:</strong> Zoom &bull; <strong class="text-slate-200">WASD:</strong> Pan</div>
+        </div>
+    </div>
+
+    <!-- Bottom Center: Demolition Toolbar -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 w-[96%] max-w-xl">
+        <div class="glass-panel rounded-2xl p-2 flex items-center justify-between gap-1.5 sm:gap-2">
+            
+            <!-- Tool 1: Sledgehammer -->
+            <button id="tool-1" onclick="selectTool(1)" class="tool-btn active flex-1 rounded-xl py-2 px-2 sm:px-3 border border-slate-700 bg-slate-800/70 flex flex-col items-center gap-1">
+                <span class="text-lg sm:text-xl">🔨</span>
+                <span class="text-[11px] sm:text-xs font-bold">Sledgehammer</span>
+                <span class="text-[10px] mono opacity-75 hidden sm:inline">[Key 1]</span>
+            </button>
+
+            <!-- Tool 2: Explosive Charge -->
+            <button id="tool-2" onclick="selectTool(2)" class="tool-btn flex-1 rounded-xl py-2 px-2 sm:px-3 border border-slate-700 bg-slate-800/70 flex flex-col items-center gap-1">
+                <span class="text-lg sm:text-xl">💣</span>
+                <span class="text-[11px] sm:text-xs font-bold">C4 Explosive</span>
+                <span class="text-[10px] mono opacity-75 hidden sm:inline">[Key 2]</span>
+            </button>
+
+            <!-- Tool 3: Wrecking Cannon -->
+            <button id="tool-3" onclick="selectTool(3)" class="tool-btn flex-1 rounded-xl py-2 px-2 sm:px-3 border border-slate-700 bg-slate-800/70 flex flex-col items-center gap-1">
+                <span class="text-lg sm:text-xl">☄️</span>
+                <span class="text-[11px] sm:text-xs font-bold">Wrecking Ball</span>
+                <span class="text-[10px] mono opacity-75 hidden sm:inline">[Key 3]</span>
+            </button>
+
+            <!-- Tool 4: Plasma Blowtorch -->
+            <button id="tool-4" onclick="selectTool(4)" class="tool-btn flex-1 rounded-xl py-2 px-2 sm:px-3 border border-slate-700 bg-slate-800/70 flex flex-col items-center gap-1">
+                <span class="text-lg sm:text-xl">🔥</span>
+                <span class="text-[11px] sm:text-xs font-bold">Blowtorch</span>
+                <span class="text-[10px] mono opacity-75 hidden sm:inline">[Key 4]</span>
+            </button>
+
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification Box (Replaces alert) -->
+    <div id="toast-msg" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 glass-panel px-4 py-2 rounded-full text-xs font-bold text-orange-300 border-orange-500/40 opacity-0 transition-opacity duration-300 pointer-events-none">
+        Tool Selected
     </div>
 
     <script>
-        // =========================================================================
-        // 1. AUDIO SYNTHESIZER (Procedural Web Audio via Tone.js - Zero External URLs)
-        // =========================================================================
-        let audioReady = false;
-        let explosionSynth, laserSynth, popSynth, vortexSynth;
+        /**
+         * ============================================================================
+         * VOXEL DESTRUCTION PHYSICS SANDBOX
+         * Architecture:
+         * 1. 3D Voxel Grid (32 x 32 x 32) with Material Lookup Tables.
+         * 2. Batched InstancedMesh rendering per material for high FPS (60fps+).
+         * 3. BFS (Breadth-First Search) Structural Integrity Solver:
+         *    - Voxels at y=0 are anchored.
+         *    - Any disconnected voxel island detaches into a dynamic FallingCluster.
+         *    - FallingClusters collide with the ground, fracture on impact, and spawn debris.
+         * 4. Architect Vision: Top-down structural load propagation heatmap.
+         * 5. Custom Orbit/Pan Camera + Raycasting Tools (Sledge, C4, Wrecking Ball, Torch).
+         * ============================================================================
+         */
 
-        async function initAudio() {
-            if (audioReady) return;
-            try {
-                await Tone.start();
-                explosionSynth = new Tone.NoiseSynth({
-                    noise: { type: 'brown' },
-                    envelope: { attack: 0.01, decay: 0.65, sustain: 0.1, release: 0.8 }
-                }).toDestination();
-                explosionSynth.volume.value = -6;
+        // --- GRID & MATERIAL CONFIGURATION ---
+        const GRID_X = 28;
+        const GRID_Y = 28;
+        const GRID_Z = 28;
+        const VOXEL_SIZE = 1.0;
 
-                laserSynth = new Tone.MembraneSynth({
-                    pitchDecay: 0.08,
-                    octaves: 4,
-                    envelope: { attack: 0.005, decay: 0.18, sustain: 0, release: 0.1 }
-                }).toDestination();
-                laserSynth.volume.value = -10;
+        // Material IDs
+        const MAT_AIR = 0;
+        const MAT_CONCRETE = 1;
+        const MAT_WOOD = 2;
+        const MAT_STEEL = 3;
+        const MAT_GLASS = 4;
 
-                popSynth = new Tone.Synth({
-                    oscillator: { type: 'triangle' },
-                    envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.05 }
-                }).toDestination();
-                popSynth.volume.value = -12;
-
-                vortexSynth = new Tone.AMSynth({
-                    harmonicity: 2.5,
-                    envelope: { attack: 0.05, decay: 0.4, sustain: 0.1, release: 0.4 }
-                }).toDestination();
-                vortexSynth.volume.value = -11;
-
-                audioReady = true;
-            } catch (e) {
-                // Ignore if browser blocks audio before gesture
+        // Material Physical Properties Table
+        const MATERIALS = {
+            [MAT_CONCRETE]: {
+                name: 'Concrete',
+                color: 0x949ba3,
+                roughness: 0.85,
+                metalness: 0.1,
+                blastResistance: 3.2,
+                strength: 4,
+                density: 2.5,
+                transparent: false,
+                opacity: 1.0
+            },
+            [MAT_WOOD]: {
+                name: 'Wood',
+                color: 0xa86b3c,
+                roughness: 0.75,
+                metalness: 0.05,
+                blastResistance: 1.4,
+                strength: 2,
+                density: 1.0,
+                transparent: false,
+                opacity: 1.0
+            },
+            [MAT_STEEL]: {
+                name: 'Steel',
+                color: 0x2b4159,
+                roughness: 0.35,
+                metalness: 0.8,
+                blastResistance: 8.5,
+                strength: 10,
+                density: 5.0,
+                transparent: false,
+                opacity: 1.0
+            },
+            [MAT_GLASS]: {
+                name: 'Glass',
+                color: 0x38bdf8,
+                roughness: 0.1,
+                metalness: 0.2,
+                blastResistance: 0.3,
+                strength: 1,
+                density: 0.8,
+                transparent: true,
+                opacity: 0.55
             }
-        }
+        };
 
-        function playSound(type) {
-            if (!audioReady) return;
-            try {
-                if (type === 'explosion' && explosionSynth) {
-                    explosionSynth.triggerAttackRelease('0.6');
-                } else if (type === 'shoot' && laserSynth) {
-                    laserSynth.triggerAttackRelease('C2', '16n');
-                } else if (type === 'plasma' && vortexSynth) {
-                    vortexSynth.triggerAttackRelease('G2', '8n');
-                } else if (type === 'spawn' && popSynth) {
-                    popSynth.triggerAttackRelease('G4', '32n');
-                }
-            } catch (e) {}
-        }
-
-        // =========================================================================
-        // 2. GLOBAL SCENE, PHYSICS & GAME STATE
-        // =========================================================================
+        // --- GLOBAL ENGINE STATE ---
         let scene, camera, renderer, raycaster;
-        let groundPlane, placementGhost;
-        const clock = new THREE.Clock();
-
-        let structures = [];
-        let looseDebris = [];
+        let voxelGrid = new Uint8Array(GRID_X * GRID_Y * GRID_Z);
+        let loadGrid = new Float32Array(GRID_X * GRID_Y * GRID_Z); // Structural stress values
+        let instancedMeshes = {};
+        let hoverCursorMesh;
+        
+        // Active simulation lists
+        let fallingClusters = [];
+        let debrisParticles = [];
         let projectiles = [];
-        let c4Charges = [];
-        let explosionParticles = [];
-        let vortexFields = [];
-        let baggageItems = [];
-        let buildingElevators = [];
-        let blastCraters = [];
+        let activeExplosives = [];
+        let flashLights = [];
 
-        let currentTool = 'rocket';
-        let pendingSpawnType = null;
-        let timeScale = 1.0;
-        let isWalkMode = false;
-        let controlledVehicle = null;
-        let nearestGateAircraft = null;
+        // User & Tool State
+        let currentTool = 1; // 1: Sledge, 2: C4, 3: Wrecking Ball, 4: Blowtorch
+        let architectVision = false;
+        let currentPreset = 'office';
+        let isMouseDown = false;
+        let isRightMouseDown = false;
+        let lastMouse = { x: 0, y: 0 };
+        let mouseNDC = new THREE.Vector2();
+        let torchCooldown = 0;
 
-        // Orbit & Camera Control State
-        const camTarget = new THREE.Vector3(0, 6, 42);
-        let camYaw = 0.0;
-        let camPitch = 0.42;
-        let camDistance = 72;
-        let isRightDragging = false;
-        let prevMouse = { x: 0, y: 0 };
+        // Camera Spherical Orbit Controller State
+        let camTarget = new THREE.Vector3(0, 7, 0);
+        let camSpherical = { radius: 36, theta: Math.PI / 4, phi: Math.PI / 3 };
+        let keysPressed = {};
 
-        // Walk Mode State
-        const walkPos = new THREE.Vector3(-4, 2.0, 44);
-        let walkVelY = 0;
-        let walkYaw = 0;
-        let walkPitch = 0;
-        let onGround = true;
+        // Shared Geometries
+        const boxGeo = new THREE.BoxGeometry(VOXEL_SIZE * 0.985, VOXEL_SIZE * 0.985, VOXEL_SIZE * 0.985);
+        const particleGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+        const sphereGeo = new THREE.SphereGeometry(0.85, 16, 16);
 
-        // Input State
-        const keys = {};
-        const mouseNDC = new THREE.Vector2();
-        let frameCount = 0;
-        let lastFpsTime = performance.now();
-
-        // Shared Voxel Geometry & Material Cache
-        const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-        const voxelMatCache = {};
-        function getVoxelMaterial(hexColor, emissiveHex = 0x000000, metalness = 0.25, roughness = 0.65) {
-            const key = `${hexColor}_${emissiveHex}_${metalness}_${roughness}`;
-            if (!voxelMatCache[key]) {
-                voxelMatCache[key] = new THREE.MeshStandardMaterial({
-                    color: hexColor,
-                    emissive: emissiveHex,
-                    emissiveIntensity: emissiveHex ? 0.5 : 0,
-                    metalness: metalness,
-                    roughness: roughness
-                });
-            }
-            return voxelMatCache[key];
+        // --- COORDINATE HELPERS ---
+        function getIndex(x, y, z) {
+            return x + GRID_X * (z + GRID_Z * y);
         }
 
-        // =========================================================================
-        // 3. SPAWNABLE CATALOG (16 AIRCRAFT, VEHICLES & MULTI-LEVEL BUILDINGS)
-        // =========================================================================
-        const CATALOG = [
-            { id: 'airliner', name: 'Boeing 747 Jet', icon: '🛫', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 54 },
-            { id: 'a380', name: 'Airbus A380 Super', icon: '✈️', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 52 },
-            { id: 'concorde', name: 'Concorde SST', icon: '🚀', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 76 },
-            { id: 'cargo_plane', name: 'C-130 Hercules', icon: '🛩️', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 46 },
-            { id: 'fighter', name: 'F-22 Raptor', icon: '⚡', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 74 },
-            { id: 'private_jet', name: 'Gulfstream G650', icon: '💼', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 60 },
-            { id: 'biplane', name: 'Stunt Biplane', icon: '🪂', category: 'aircraft', isVehicle: true, vehType: 'airplane', maxSpeed: 38 },
-            { id: 'helicopter', name: 'Rescue Chopper', icon: '🚁', category: 'aircraft', isVehicle: true, vehType: 'helicopter', maxSpeed: 36 },
-            { id: 'apache', name: 'AH-64 Gunship', icon: '🛡️', category: 'aircraft', isVehicle: true, vehType: 'helicopter', maxSpeed: 42 },
-            { id: 'supercar', name: 'Hypercar GT', icon: '🏎️', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 48 },
-            { id: 'police', name: 'Airport Interceptor', icon: '🚓', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 44 },
-            { id: 'firetruck', name: 'Airport Crash Tender', icon: '🚒', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 35 },
-            { id: 'bus', name: 'Shuttle Bus', icon: '🚌', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 28 },
-            { id: 'fueltruck', name: 'Jet-A1 Fuel Tanker', icon: '⛽', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 26, explosive: true },
-            { id: 'baggage_cart', name: 'Baggage Tractor', icon: '🧳', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 24 },
-            { id: 'monster', name: 'Monster Truck', icon: '🛻', category: 'vehicle', isVehicle: true, vehType: 'car', maxSpeed: 34 },
-            { id: 'bldg_terminal', name: '2-Level Intl Terminal', icon: '🏢', category: 'building', isVehicle: false },
-            { id: 'bldg_atc', name: 'Tall ATC Tower', icon: '🗼', category: 'building', isVehicle: false },
-            { id: 'bldg_skyscraper', name: '10-Story Skyscraper', icon: '🏙️', category: 'building', isVehicle: false },
-            { id: 'bldg_hotel', name: 'Airport Grand Hotel', icon: '🏨', category: 'building', isVehicle: false },
-            { id: 'bldg_hangar', name: 'Jumbo Hangar', icon: '🏭', category: 'building', isVehicle: false },
-            { id: 'bldg_fueldepot', name: 'Fuel Tank Depot', icon: '🛢️', category: 'building', isVehicle: false }
-        ];
+        function inBounds(x, y, z) {
+            return x >= 0 && x < GRID_X && y >= 0 && y < GRID_Y && z >= 0 && z < GRID_Z;
+        }
 
-        // =========================================================================
-        // 4. INITIALIZATION & DUAL-AIRPORT + METROPOLIS ENVIRONMENT
-        // =========================================================================
+        // Convert grid (x,y,z) to world coordinates (centered around X=0, Z=0, ground at Y=0)
+        function gridToWorld(gx, gy, gz, targetVec = new THREE.Vector3()) {
+            targetVec.set(
+                (gx - GRID_X / 2 + 0.5) * VOXEL_SIZE,
+                (gy + 0.5) * VOXEL_SIZE,
+                (gz - GRID_Z / 2 + 0.5) * VOXEL_SIZE
+            );
+            return targetVec;
+        }
+
+        function worldToGrid(wx, wy, wz) {
+            return {
+                x: Math.floor(wx / VOXEL_SIZE + GRID_X / 2),
+                y: Math.floor(wy / VOXEL_SIZE),
+                z: Math.floor(wz / VOXEL_SIZE + GRID_Z / 2)
+            };
+        }
+
+        // --- INITIALIZATION ---
         function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. Scene & Atmospheric Fog
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x7dd3fc);
-            scene.fog = new THREE.FogExp2(0x93c5fd, 0.0014);
+            scene.background = new THREE.Color(0x0f172a);
+            scene.fog = new THREE.FogExp2(0x0f172a, 0.011);
 
-            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 1100);
-            camera.up.set(0, 1, 0);
-            updateOrbitCamera();
+            // 2. Camera
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 300);
+            updateCameraPosition();
 
+            // 3. Renderer
             renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            container.appendChild(renderer.domElement);
 
             raycaster = new THREE.Raycaster();
 
-            // Three-Point + Hemisphere Lighting
-            const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.88);
+            // 4. Lighting Setup
+            setupLighting();
+
+            // 5. Environment Ground & Grid
+            setupEnvironment();
+
+            // 6. Initialize InstancedMeshes for each voxel material
+            setupInstancedMeshes();
+
+            // 7. Build Initial Voxel Structure
+            loadBuildingPreset('office');
+
+            // 8. Input Event Listeners
+            setupEvents();
+        }
+
+        function setupLighting() {
+            const ambient = new THREE.AmbientLight(0x94a3b8, 0.55);
+            scene.add(ambient);
+
+            const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 0.5);
             scene.add(hemiLight);
 
-            const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
-            sunLight.position.set(160, 240, 120);
+            const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+            sunLight.position.set(28, 45, 25);
             sunLight.castShadow = true;
             sunLight.shadow.mapSize.width = 2048;
             sunLight.shadow.mapSize.height = 2048;
-            sunLight.shadow.camera.near = 20;
-            sunLight.shadow.camera.far = 650;
-            const d = 220;
+            sunLight.shadow.camera.near = 5;
+            sunLight.shadow.camera.far = 110;
+            const d = 26;
             sunLight.shadow.camera.left = -d;
             sunLight.shadow.camera.right = d;
             sunLight.shadow.camera.top = d;
             sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
             scene.add(sunLight);
-
-            createDualAirportEnvironment();
-            populateSpawnerUI();
-            buildInitialWorld();
-            setupEvents();
-
-            animate();
         }
 
-        function createDualAirportEnvironment() {
-            // Massive 720m x 720m Ground Terrain
-            const groundGeo = new THREE.PlaneGeometry(720, 720);
-            const groundMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.92, metalness: 0.05 });
-            groundPlane = new THREE.Mesh(groundGeo, groundMat);
-            groundPlane.rotation.x = -Math.PI / 2;
-            groundPlane.receiveShadow = true;
-            scene.add(groundPlane);
+        function setupEnvironment() {
+            // Solid Ground Plane
+            const groundGeo = new THREE.PlaneGeometry(160, 160);
+            const groundMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.9,
+                metalness: 0.1
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            ground.name = 'ground';
+            scene.add(ground);
 
-            // International Airport Apron & Tarmac (Center-North)
-            const apronGeo = new THREE.PlaneGeometry(240, 160);
-            const apronMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
-            const apron = new THREE.Mesh(apronGeo, apronMat);
-            apron.rotation.x = -Math.PI / 2;
-            apron.position.set(0, 0.02, -30);
-            apron.receiveShadow = true;
-            scene.add(apron);
+            // Subtle Blueprint Grid on Ground
+            const gridHelper = new THREE.GridHelper(60, 60, 0x334155, 0x1e293b);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
 
-            // Dual Parallel International Runways (27L & 27R)
-            const rwyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
-            const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-            const edgeLightMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+            // Build Pad Border
+            const padGeo = new THREE.BoxGeometry(GRID_X + 1, 0.2, GRID_Z + 1);
+            const padMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+            const pad = new THREE.Mesh(padGeo, padMat);
+            pad.position.y = -0.1;
+            pad.receiveShadow = true;
+            scene.add(pad);
 
-            [-95, -135].forEach(zPos => {
-                const rwy = new THREE.Mesh(new THREE.PlaneGeometry(460, 22), rwyMat);
-                rwy.rotation.x = -Math.PI / 2;
-                rwy.position.set(0, 0.03, zPos);
-                rwy.receiveShadow = true;
-                scene.add(rwy);
+            // Hover Target Wireframe Cursor
+            const cursorGeo = new THREE.BoxGeometry(1.06, 1.06, 1.06);
+            const cursorMat = new THREE.MeshBasicMaterial({
+                color: 0xf97316,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.85
+            });
+            hoverCursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
+            hoverCursorMesh.visible = false;
+            scene.add(hoverCursorMesh);
+        }
 
-                for (let x = -210; x <= 210; x += 18) {
-                    const dash = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.7), stripeMat);
-                    dash.rotation.x = -Math.PI / 2;
-                    dash.position.set(x, 0.04, zPos);
-                    scene.add(dash);
+        function setupInstancedMeshes() {
+            const maxInstances = GRID_X * GRID_Y * GRID_Z;
+            for (const [idStr, matProps] of Object.entries(MATERIALS)) {
+                const id = parseInt(idStr);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0xffffff, // Tinted per instance so Architect Vision works seamlessly
+                    roughness: matProps.roughness,
+                    metalness: matProps.metalness,
+                    transparent: matProps.transparent,
+                    opacity: matProps.opacity
+                });
 
-                    const lightL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.4), edgeLightMat);
-                    lightL.position.set(x, 0.18, zPos - 10.5);
-                    scene.add(lightL);
+                const instMesh = new THREE.InstancedMesh(boxGeo, mat, maxInstances);
+                instMesh.castShadow = !matProps.transparent;
+                instMesh.receiveShadow = true;
+                instMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                instMesh.userData.materialId = id;
+                scene.add(instMesh);
+                instancedMeshes[id] = instMesh;
+            }
+        }
 
-                    const lightR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.4), edgeLightMat);
-                    lightR.position.set(x, 0.18, zPos + 10.5);
-                    scene.add(lightR);
+        // --- BUILDING PRESET GENERATORS ---
+        function clearWorld() {
+            voxelGrid.fill(MAT_AIR);
+            loadGrid.fill(0);
+
+            // Clean up dynamic objects
+            fallingClusters.forEach(c => scene.remove(c.group));
+            fallingClusters = [];
+
+            debrisParticles.forEach(p => scene.remove(p.mesh));
+            debrisParticles = [];
+
+            projectiles.forEach(p => scene.remove(p.mesh));
+            projectiles = [];
+
+            activeExplosives.forEach(e => scene.remove(e.mesh));
+            activeExplosives = [];
+        }
+
+        function setVoxelBox(x1, y1, z1, x2, y2, z2, mat) {
+            for (let y = Math.max(0, y1); y <= Math.min(GRID_Y - 1, y2); y++) {
+                for (let z = Math.max(0, z1); z <= Math.min(GRID_Z - 1, z2); z++) {
+                    for (let x = Math.max(0, x1); x <= Math.min(GRID_X - 1, x2); x++) {
+                        voxelGrid[getIndex(x, y, z)] = mat;
+                    }
                 }
-            });
+            }
+        }
 
-            // Taxiways linking Apron to Runways
-            [-75, 0, 75].forEach(xPos => {
-                const twy = new THREE.Mesh(new THREE.PlaneGeometry(12, 85), rwyMat);
-                twy.rotation.x = -Math.PI / 2;
-                twy.position.set(xPos, 0.025, -92);
-                scene.add(twy);
-            });
+        function loadBuildingPreset(preset) {
+            currentPreset = preset;
+            clearWorld();
 
-            // South-East Regional & Military Airfield
-            const regApron = new THREE.Mesh(new THREE.PlaneGeometry(150, 90), apronMat);
-            regApron.rotation.x = -Math.PI / 2;
-            regApron.position.set(185, 0.02, 130);
-            scene.add(regApron);
+            if (preset === 'office') {
+                // 3-Story Modern Office Building with Steel Pillars, Concrete Slabs, Wood Interior & Glass Windows
+                const x0 = 7, x1 = 20, z0 = 7, z1 = 20;
+                const floorHeight = 5;
 
-            const regRwy = new THREE.Mesh(new THREE.PlaneGeometry(24, 260), rwyMat);
-            regRwy.rotation.x = -Math.PI / 2;
-            regRwy.position.set(245, 0.03, 140);
-            scene.add(regRwy);
+                // Concrete Foundation
+                setVoxelBox(x0, 0, z0, x1, 0, z1, MAT_CONCRETE);
 
-            // City Boulevard & Highway Grid (South & West)
-            const roadMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 });
-            const mainBlvd = new THREE.Mesh(new THREE.PlaneGeometry(520, 18), roadMat);
-            mainBlvd.rotation.x = -Math.PI / 2;
-            mainBlvd.position.set(0, 0.02, 65);
-            scene.add(mainBlvd);
+                for (let floor = 0; floor < 3; floor++) {
+                    const yBase = floor * floorHeight + 1;
+                    const yTop = yBase + floorHeight - 2;
 
-            const westAve = new THREE.Mesh(new THREE.PlaneGeometry(18, 360), roadMat);
-            westAve.rotation.x = -Math.PI / 2;
-            westAve.position.set(-145, 0.02, 95);
-            scene.add(westAve);
+                    // Outer Walls: Glass windows with Concrete corners
+                    for (let y = yBase; y <= yTop; y++) {
+                        for (let x = x0; x <= x1; x++) {
+                            for (let z = z0; z <= z1; z++) {
+                                const isEdgeX = (x === x0 || x === x1);
+                                const isEdgeZ = (z === z0 || z === z1);
+                                if (isEdgeX || isEdgeZ) {
+                                    // Corner & Mid Pillars = Steel / Concrete
+                                    if ((isEdgeX && isEdgeZ) || x === 13 || x === 14 || z === 13 || z === 14) {
+                                        voxelGrid[getIndex(x, y, z)] = (floor === 0) ? MAT_STEEL : MAT_CONCRETE;
+                                    } else {
+                                        voxelGrid[getIndex(x, y, z)] = MAT_GLASS;
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-            // Perimeter Mountain Peaks
-            const mtnMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.95 });
-            for (let i = 0; i < 28; i++) {
-                const ang = (i / 28) * Math.PI * 2;
-                const dist = 335 + (i % 3) * 15;
-                const h = 45 + (i % 5) * 18;
-                const cone = new THREE.Mesh(new THREE.ConeGeometry(38, h, 6), mtnMat);
-                cone.position.set(Math.cos(ang) * dist, h / 2 - 2, Math.sin(ang) * dist);
-                scene.add(cone);
+                    // Interior Steel Support Columns
+                    for (let y = yBase; y <= yTop; y++) {
+                        voxelGrid[getIndex(11, y, 11)] = MAT_STEEL;
+                        voxelGrid[getIndex(16, y, 11)] = MAT_STEEL;
+                        voxelGrid[getIndex(11, y, 16)] = MAT_STEEL;
+                        voxelGrid[getIndex(16, y, 16)] = MAT_STEEL;
+                    }
+
+                    // Floor / Ceiling Slab (Wood joists framed by Concrete)
+                    setVoxelBox(x0, yTop + 1, z0, x1, yTop + 1, z1, MAT_WOOD);
+                    // Concrete perimeter ring
+                    setVoxelBox(x0, yTop + 1, z0, x1, yTop + 1, z0, MAT_CONCRETE);
+                    setVoxelBox(x0, yTop + 1, z1, x1, yTop + 1, z1, MAT_CONCRETE);
+                    setVoxelBox(x0, yTop + 1, z0, x0, yTop + 1, z1, MAT_CONCRETE);
+                    setVoxelBox(x1, yTop + 1, z0, x1, yTop + 1, z1, MAT_CONCRETE);
+                }
+
+                // Rooftop HVAC & Helipad trim
+                setVoxelBox(11, 16, 11, 16, 17, 16, MAT_STEEL);
+                camTarget.set(0, 7, 0);
+
+            } else if (preset === 'bridge') {
+                // Steel & Concrete Suspension Bridge spanning across the pad
+                // Two Massive Concrete Bridge Piers
+                setVoxelBox(5, 0, 10, 8, 9, 17, MAT_CONCRETE);
+                setVoxelBox(19, 0, 10, 22, 9, 17, MAT_CONCRETE);
+
+                // Steel Towers rising above piers
+                setVoxelBox(6, 10, 10, 7, 19, 11, MAT_STEEL);
+                setVoxelBox(6, 10, 16, 7, 19, 17, MAT_STEEL);
+                setVoxelBox(6, 18, 10, 7, 19, 17, MAT_STEEL);
+
+                setVoxelBox(20, 10, 10, 21, 19, 11, MAT_STEEL);
+                setVoxelBox(20, 10, 16, 21, 19, 17, MAT_STEEL);
+                setVoxelBox(20, 18, 10, 21, 19, 17, MAT_STEEL);
+
+                // Bridge Road Deck (Concrete roadbed + Wood planks + Glass guardrails)
+                setVoxelBox(1, 8, 11, 26, 8, 16, MAT_CONCRETE);
+                setVoxelBox(2, 9, 12, 25, 9, 15, MAT_WOOD);
+                setVoxelBox(1, 9, 11, 26, 9, 11, MAT_GLASS);
+                setVoxelBox(1, 9, 16, 26, 9, 16, MAT_GLASS);
+
+                // Steel Suspension Cables
+                for (let x = 2; x <= 25; x++) {
+                    const distToLeft = Math.abs(x - 6.5);
+                    const distToRight = Math.abs(x - 20.5);
+                    const minDist = Math.min(distToLeft, distToRight);
+                    const cableY = Math.max(10, Math.round(19 - minDist * 1.1));
+                    voxelGrid[getIndex(x, cableY, 11)] = MAT_STEEL;
+                    voxelGrid[getIndex(x, cableY, 16)] = MAT_STEEL;
+                    // Vertical hangers every 3 blocks
+                    if (x % 3 === 0) {
+                        for (let y = 10; y < cableY; y++) {
+                            voxelGrid[getIndex(x, y, 11)] = MAT_STEEL;
+                            voxelGrid[getIndex(x, y, 16)] = MAT_STEEL;
+                        }
+                    }
+                }
+                camTarget.set(0, 8, 0);
+
+            } else if (preset === 'tower') {
+                // Tall Tapered Radio / Observation Tower
+                // Base Concrete Footings
+                setVoxelBox(9, 0, 9, 18, 2, 18, MAT_CONCRETE);
+
+                // 4 Main Steel Corner Legs tapering inward
+                for (let y = 3; y <= 22; y++) {
+                    const inset = Math.floor((y - 3) / 6);
+                    const minC = 9 + inset;
+                    const maxC = 18 - inset;
+
+                    voxelGrid[getIndex(minC, y, minC)] = MAT_STEEL;
+                    voxelGrid[getIndex(maxC, y, minC)] = MAT_STEEL;
+                    voxelGrid[getIndex(minC, y, maxC)] = MAT_STEEL;
+                    voxelGrid[getIndex(maxC, y, maxC)] = MAT_STEEL;
+
+                    // Cross-bracing every 4 levels
+                    if (y % 4 === 0) {
+                        setVoxelBox(minC, y, minC, maxC, y, maxC, MAT_WOOD);
+                    }
+                }
+
+                // Glass Observation Pod near top
+                setVoxelBox(10, 18, 10, 17, 21, 17, MAT_GLASS);
+                setVoxelBox(10, 18, 10, 17, 18, 17, MAT_CONCRETE);
+                setVoxelBox(10, 21, 10, 17, 21, 17, MAT_CONCRETE);
+
+                // Spire Antenna
+                setVoxelBox(13, 22, 13, 14, 27, 14, MAT_STEEL);
+                camTarget.set(0, 11, 0);
+
+            } else if (preset === 'warehouse') {
+                // Wide Industrial Warehouse with Wood Trusses & Skylights
+                setVoxelBox(4, 0, 6, 23, 0, 21, MAT_CONCRETE);
+
+                // Concrete Lower Walls & Steel Columns
+                for (let y = 1; y <= 8; y++) {
+                    for (let x = 4; x <= 23; x++) {
+                        for (let z = 6; z <= 21; z++) {
+                            if (x === 4 || x === 23 || z === 6 || z === 21) {
+                                // Leave large loading bay door on front (z=21)
+                                if (z === 21 && x >= 11 && x <= 16 && y <= 5) continue;
+
+                                if ((x % 4 === 0) || (z % 5 === 1)) {
+                                    voxelGrid[getIndex(x, y, z)] = MAT_STEEL;
+                                } else {
+                                    voxelGrid[getIndex(x, y, z)] = MAT_CONCRETE;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Interior Wooden Crates
+                setVoxelBox(7, 1, 9, 10, 4, 12, MAT_WOOD);
+                setVoxelBox(17, 1, 10, 20, 3, 14, MAT_WOOD);
+                setVoxelBox(8, 1, 15, 10, 2, 17, MAT_WOOD);
+
+                // Pitched Roof with Glass Skylights
+                for (let step = 0; step < 5; step++) {
+                    const y = 9 + step;
+                    const xStart = 4 + step * 2;
+                    const xEnd = 23 - step * 2;
+                    if (xStart <= xEnd) {
+                        setVoxelBox(xStart, y, 6, xEnd, y, 21, MAT_WOOD);
+                        // Glass Skylight strip
+                        if (step === 2) {
+                            setVoxelBox(xStart + 1, y, 9, xEnd - 1, y, 18, MAT_GLASS);
+                        }
+                    }
+                }
+                camTarget.set(0, 6, 0);
             }
 
-            // Placement Ghost Preview Box
-            placementGhost = new THREE.Mesh(
-                new THREE.BoxGeometry(8, 5, 8),
-                new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.75 })
-            );
-            placementGhost.visible = false;
-            scene.add(placementGhost);
+            updateCameraPosition();
+            computeStructuralLoad();
+            rebuildVoxelMeshes();
         }
 
-        // =========================================================================
-        // 5. VOXEL BLUEPRINT GENERATOR (2-Level Terminal, Elevators, Planes, Cars)
-        // =========================================================================
-        function generateVoxelBlueprint(type) {
-            const voxels = [];
-            const add = (x, y, z, color, emissive = 0x000000, glass = false) => {
-                voxels.push({ x: Math.round(x), y: Math.round(y), z: Math.round(z), color, emissive, glass });
+        // --- STRUCTURAL LOAD & ARCHITECT VISION SOLVER ---
+        function computeStructuralLoad() {
+            loadGrid.fill(0);
+
+            // Top-down pass: accumulate weight of voxels above each voxel
+            for (let y = GRID_Y - 1; y >= 0; y--) {
+                for (let z = 0; z < GRID_Z; z++) {
+                    for (let x = 0; x < GRID_X; x++) {
+                        const idx = getIndex(x, y, z);
+                        const mat = voxelGrid[idx];
+                        if (mat === MAT_AIR) continue;
+
+                        const ownWeight = MATERIALS[mat].density;
+                        let supportedWeight = ownWeight;
+
+                        // Collect load from voxel directly above
+                        if (y + 1 < GRID_Y) {
+                            const aboveIdx = getIndex(x, y + 1, z);
+                            if (voxelGrid[aboveIdx] !== MAT_AIR) {
+                                supportedWeight += loadGrid[aboveIdx];
+                            }
+                        }
+
+                        // Collect partial load from overhanging neighbors above
+                        const dirs = [[1,0], [-1,0], [0,1], [0,-1]];
+                        for (const [dx, dz] of dirs) {
+                            const nx = x + dx, nz = z + dz;
+                            if (inBounds(nx, y + 1, nz)) {
+                                const nAboveIdx = getIndex(nx, y + 1, nz);
+                                // If that neighbor above has nothing directly under it, it transfers weight sideways!
+                                const nBelowIdx = getIndex(nx, y, nz);
+                                if (voxelGrid[nAboveIdx] !== MAT_AIR && voxelGrid[nBelowIdx] === MAT_AIR) {
+                                    supportedWeight += loadGrid[nAboveIdx] * 0.45;
+                                }
+                            }
+                        }
+
+                        loadGrid[idx] = supportedWeight;
+                    }
+                }
+            }
+        }
+
+        // --- MESH REBUILDER (INSTANCED RENDERING) ---
+        function rebuildVoxelMeshes() {
+            const counts = {
+                [MAT_CONCRETE]: 0,
+                [MAT_WOOD]: 0,
+                [MAT_STEEL]: 0,
+                [MAT_GLASS]: 0
             };
 
-            if (type === 'bldg_terminal') {
-                // VERY TALL & HUGE 2-LEVEL INTERNATIONAL AIRPORT TERMINAL
-                // Level 1 (y = 0..8): Arrivals Hall + Baggage Claim Carousels
-                // Level 2 (y = 9..17): Departures Hall + Check-In + 4 Walkthrough Jetbridge Gates
-                const W = 38; // x: -38 .. +38 (77m wide)
-                const D = 14; // z: -14 .. +14 (29m deep)
+            const dummy = new THREE.Object3D();
+            const color = new THREE.Color();
+            let totalVoxels = 0;
 
-                for (let x = -W; x <= W; x++) {
-                    for (let z = -D; z <= D; z++) {
-                        // Ground Foundation Slab (y = 0)
-                        add(x, 0, z, 0x334155);
+            for (let y = 0; y < GRID_Y; y++) {
+                for (let z = 0; z < GRID_Z; z++) {
+                    for (let x = 0; x < GRID_X; x++) {
+                        const idx = getIndex(x, y, z);
+                        const mat = voxelGrid[idx];
+                        if (mat === MAT_AIR) continue;
 
-                        // Level 2 Departures Concourse Floor (y = 9) - leave escalator & elevator wells open!
-                        const isEscalatorWell = (x >= -14 && x <= -11 && z >= -4 && z <= 6);
-                        const isElevatorWell = (x >= 11 && x <= 14 && z >= -2 && z <= 2);
-                        if (!isEscalatorWell && !isElevatorWell) {
-                            add(x, 9, z, 0x475569);
-                        }
+                        totalVoxels++;
+                        const mesh = instancedMeshes[mat];
+                        const instanceIdx = counts[mat]++;
 
-                        // Skylight Roof Deck (y = 18)
-                        const isSkylight = (Math.abs(x) % 8 < 4 && Math.abs(z) < 7);
-                        add(x, 18, z, isSkylight ? 0x38bdf8 : 0x1e293b, isSkylight ? 0x0284c7 : 0, isSkylight);
-                    }
-                }
+                        gridToWorld(x, y, z, dummy.position);
+                        dummy.updateMatrix();
+                        mesh.setMatrixAt(instanceIdx, dummy.matrix);
 
-                // Exterior Glass Curtain Walls & Pillars (with wide Walk-Through Entrances & Gate Portals)
-                for (let y = 1; y <= 17; y++) {
-                    for (let x = -W; x <= W; x++) {
-                        // South Curbside Facade (z = +D) - Ground Arrival Doors on Level 1
-                        const isSouthDoor = (y <= 4 && (Math.abs(x + 20) <= 2 || Math.abs(x) <= 3 || Math.abs(x - 20) <= 2));
-                        if (!isSouthDoor) {
-                            const isTrim = (y === 8 || y === 9 || y === 17 || x % 6 === 0);
-                            add(x, y, D, isTrim ? 0x0f172a : 0x7dd3fc, 0, !isTrim);
-                        }
-
-                        // North Airside Facade (z = -D) - 4 Walk-Through Jetbridge Gate Portals on Level 2 (y = 10..13)
-                        const isGatePortal = (y >= 10 && y <= 13 && (
-                            Math.abs(x + 27) <= 1 ||
-                            Math.abs(x + 9) <= 1 ||
-                            Math.abs(x - 9) <= 1 ||
-                            Math.abs(x - 27) <= 1
-                        ));
-                        if (!isGatePortal) {
-                            const isTrim = (y === 8 || y === 9 || y === 17 || x % 6 === 0);
-                            add(x, y, -D, isTrim ? 0x0f172a : 0x7dd3fc, 0, !isTrim);
-                        }
-                    }
-
-                    // East & West Side Walls
-                    for (let z = -D + 1; z <= D - 1; z++) {
-                        const isTrim = (y === 8 || y === 9 || y === 17 || z % 5 === 0);
-                        add(-W, y, z, isTrim ? 0x0f172a : 0x7dd3fc, 0, !isTrim);
-                        add(W, y, z, isTrim ? 0x0f172a : 0x7dd3fc, 0, !isTrim);
-                    }
-                }
-
-                // Walkable Yellow Escalator Ramp connecting Level 1 (y=1) to Level 2 (y=9)
-                for (let step = 0; step <= 8; step++) {
-                    const sz = 5 - step;
-                    const sy = 1 + step;
-                    for (let sx = -13; sx <= -12; sx++) {
-                        add(sx, sy, sz, 0xfacc15);
-                    }
-                    add(-14, sy + 1, sz, 0x38bdf8, 0, true);
-                    add(-11, sy + 1, sz, 0x38bdf8, 0, true);
-                }
-
-                // East Glass Elevator Shaft Guide Rails (x = 11..14, z = -2..2, South entry at z = +2 open)
-                for (let y = 1; y <= 17; y++) {
-                    add(11, y, -2, 0xfacc15);
-                    add(14, y, -2, 0xfacc15);
-                    add(11, y, 2, 0xfacc15);
-                    add(14, y, 2, 0xfacc15);
-                    add(12, y, -2, 0x7dd3fc, 0, true);
-                    add(13, y, -2, 0x7dd3fc, 0, true);
-                }
-
-                // Level 1 Arrivals: 3 Baggage Claim Carousel Loops + Customs Desks
-                [-22, 0, 22].forEach(cx => {
-                    for (let bx = cx - 3; bx <= cx + 3; bx++) {
-                        for (let bz = -2; bz <= 2; bz++) {
-                            if (Math.abs(bx - cx) === 3 || Math.abs(bz) === 2) {
-                                add(bx, 1, bz, 0x1e293b);
+                        if (architectVision) {
+                            // Stress Heatmap coloring based on load vs material strength
+                            const stressRatio = loadGrid[idx] / (MATERIALS[mat].strength * 5.5);
+                            if (stressRatio < 0.35) {
+                                color.setHex(0x10b981); // Green: Well supported
+                            } else if (stressRatio < 0.75) {
+                                color.setHex(0xfacc15); // Yellow: Strained
+                            } else {
+                                color.setHex(0xef4444); // Red: Critical load-bearing
                             }
+                        } else {
+                            // Subtle per-voxel shade variation for tactile voxel look
+                            color.setHex(MATERIALS[mat].color);
+                            const hash = ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & 0xff;
+                            const shade = 0.92 + (hash / 255) * 0.16;
+                            color.multiplyScalar(shade);
                         }
-                    }
-                    add(cx, 2, 0, 0x0284c7, 0x0369a1);
-                    add(cx, 3, 0, 0x38bdf8, 0x0284c7);
-                });
 
-                // Level 2 Departures: Check-In Islands & Glowing Gate Arches (A1 - A4)
-                [-20, 0, 20].forEach(ix => {
-                    for (let dx = ix - 4; dx <= ix + 4; dx++) {
-                        add(dx, 10, 6, 0xf8fafc);
-                        add(dx, 11, 6, 0x0284c7);
-                    }
-                });
-
-                // 4 Walk-Through Glass Jetbridges extending from North Gates (z = -15 .. -24) at Level 2 (y = 9..13)
-                const gateXs = [-27, -9, 9, 27];
-                gateXs.forEach((gx, idx) => {
-                    // Glowing Gate Archway inside Terminal
-                    for (let gy = 10; gy <= 14; gy++) {
-                        add(gx - 2, gy, -D + 1, 0x0284c7, 0x0369a1);
-                        add(gx + 2, gy, -D + 1, 0x0284c7, 0x0369a1);
-                    }
-                    for (let ax = gx - 2; ax <= gx + 2; ax++) {
-                        add(ax, 14, -D + 1, 0x38bdf8, 0x0284c7);
-                    }
-
-                    // Walkable Jetbridge Tunnel out to Parked Airliner Door
-                    for (let jz = -15; jz >= -24; jz--) {
-                        add(gx - 1, 9, jz, 0x334155);
-                        add(gx, 9, jz, 0x475569);
-                        add(gx + 1, 9, jz, 0x334155);
-
-                        add(gx - 1, 10, jz, 0x7dd3fc, 0, true);
-                        add(gx + 1, 10, jz, 0x7dd3fc, 0, true);
-                        add(gx - 1, 11, jz, 0x7dd3fc, 0, true);
-                        add(gx + 1, 11, jz, 0x7dd3fc, 0, true);
-
-                        add(gx - 1, 12, jz, 0xe2e8f0);
-                        add(gx, 12, jz, 0xe2e8f0);
-                        add(gx + 1, 12, jz, 0xe2e8f0);
-                    }
-                    // Support Pylon under Jetbridge
-                    for (let py = 0; py <= 8; py++) {
-                        add(gx, py, -21, 0x64748b);
-                    }
-                });
-
-            } else if (type === 'bldg_atc') {
-                // TALL 95-FT AIR TRAFFIC CONTROL TOWER WITH EXTERIOR GLASS ELEVATOR SHAFT
-                for (let y = 0; y <= 27; y++) {
-                    const rad = y < 5 ? 3 : 2;
-                    for (let x = -rad; x <= rad; x++) {
-                        for (let z = -rad; z <= rad; z++) {
-                            if (Math.abs(x) === rad || Math.abs(z) === rad || y === 0) {
-                                add(x, y, z, (y % 4 === 0) ? 0x0284c7 : 0xe2e8f0);
-                            }
-                        }
-                    }
-                    // Exterior Glass Lift Guide Rails on South Face (z = 3..5)
-                    add(-1, y, 3, 0xfacc15);
-                    add(1, y, 3, 0xfacc15);
-                    add(-1, y, 5, 0xfacc15);
-                    add(1, y, 5, 0xfacc15);
-                }
-                // Walkable Observation Cab (y = 28..32)
-                for (let x = -5; x <= 5; x++) {
-                    for (let z = -5; z <= 5; z++) {
-                        add(x, 28, z, 0x1e293b);
-                        add(x, 32, z, 0x0f172a);
-                        const isEdge = Math.abs(x) === 5 || Math.abs(z) === 5;
-                        // Leave South boarding hatch open at z = 5, x = 0 for elevator entry!
-                        const isLiftDoor = (z === 5 && x === 0);
-                        if (isEdge && !isLiftDoor) {
-                            for (let wy = 29; wy <= 31; wy++) {
-                                add(x, wy, z, 0x38bdf8, 0x0284c7, true);
-                            }
-                        }
+                        mesh.setColorAt(instanceIdx, color);
                     }
                 }
-                // Radar Antenna Spire
-                for (let ay = 33; ay <= 38; ay++) add(0, ay, 0, 0xf43f5e, 0xe11d48);
-
-            } else if (type === 'bldg_skyscraper') {
-                // 10-STORY OFFICE SKYSCRAPER WITH CENTRAL ELEVATOR SHAFT & ROOFTOP HELIPAD
-                const W = 5, D = 5, H = 30;
-                for (let y = 0; y <= H; y++) {
-                    const isFloorSlab = (y % 3 === 0);
-                    for (let x = -W; x <= W; x++) {
-                        for (let z = -D; z <= D; z++) {
-                            const inShaft = (Math.abs(x) <= 1 && Math.abs(z) <= 1);
-                            const isCornerRail = (Math.abs(x) === 2 && Math.abs(z) === 2);
-
-                            if (isCornerRail && y < H) {
-                                add(x, y, z, 0xfacc15);
-                            } else if (isFloorSlab && !inShaft) {
-                                add(x, y, z, y === H ? 0x334155 : 0x475569);
-                            } else if (!isFloorSlab && y < H) {
-                                const isOuter = Math.abs(x) === W || Math.abs(z) === D;
-                                // Open lobby doors on ground floor (y = 1..2)
-                                const isLobbyDoor = (y <= 2 && Math.abs(x) <= 1 && (z === D || z === -D));
-                                if (isOuter && !isLobbyDoor) {
-                                    const isCol = (x % 2 === 0 && z % 2 === 0);
-                                    add(x, y, z, isCol ? 0x1e293b : 0x38bdf8, 0, !isCol);
-                                }
-                            }
-                        }
-                    }
-                }
-                // Rooftop Helipad Markings
-                for (let hx = -2; hx <= 2; hx++) {
-                    add(hx, H + 1, -2, 0xfacc15);
-                    add(hx, H + 1, 2, 0xfacc15);
-                }
-
-            } else if (type === 'bldg_hotel') {
-                // AIRPORT GRAND HOTEL (6 Stories)
-                for (let y = 0; y <= 18; y++) {
-                    const isFloor = (y % 3 === 0);
-                    for (let x = -8; x <= 8; x++) {
-                        for (let z = -5; z <= 5; z++) {
-                            if (isFloor) {
-                                add(x, y, z, 0xd6d3d1);
-                            } else if (Math.abs(x) === 8 || Math.abs(z) === 5) {
-                                const isLobby = (y <= 2 && Math.abs(x) <= 2 && z === 5);
-                                if (!isLobby) {
-                                    const isWin = (x % 2 !== 0);
-                                    add(x, y, z, isWin ? 0xfef08a : 0x9a3412, isWin ? 0xca8a04 : 0);
-                                }
-                            }
-                        }
-                    }
-                }
-
-            } else if (type === 'bldg_hangar') {
-                // ARCHED JUMBO AIRCRAFT HANGAR
-                for (let z = -12; z <= 12; z++) {
-                    for (let x = -11; x <= 11; x++) {
-                        add(x, 0, z, 0x334155);
-                        const archH = Math.round(11 * Math.cos((x / 11) * (Math.PI / 2))) + 2;
-                        if (Math.abs(x) === 11) {
-                            for (let y = 1; y <= 4; y++) add(x, y, z, 0x64748b);
-                        }
-                        add(x, archH, z, (z % 4 === 0) ? 0x0284c7 : 0x94a3b8);
-                        if (z === -12) {
-                            for (let y = 1; y < archH; y++) add(x, y, z, 0x475569);
-                        }
-                    }
-                }
-
-            } else if (type === 'bldg_fueldepot') {
-                // VOLATILE JET-A1 FUEL TANK DEPOT
-                [-5, 5].forEach(cx => {
-                    for (let y = 0; y <= 8; y++) {
-                        for (let x = cx - 3; x <= cx + 3; x++) {
-                            for (let z = -3; z <= 3; z++) {
-                                if (x * x + z * z - 2 * cx * x + cx * cx <= 11) {
-                                    add(x, y, z, y === 4 ? 0xf43f5e : 0xf8fafc, y === 4 ? 0xe11d48 : 0);
-                                }
-                            }
-                        }
-                    }
-                });
-
-            } else if (type === 'airliner' || type === 'a380') {
-                const isDouble = (type === 'a380');
-                const bodyH = isDouble ? 4 : 3;
-                const len = isDouble ? 15 : 13;
-                for (let z = -len; z <= len; z++) {
-                    const taper = Math.abs(z) > len - 3 ? 1 : 2;
-                    for (let x = -taper; x <= taper; x++) {
-                        for (let y = 2; y <= 2 + bodyH; y++) {
-                            const isWin = (y === 3 || (isDouble && y === 5)) && Math.abs(x) === taper && z % 2 === 0 && Math.abs(z) < len - 2;
-                            add(x, y, z, isWin ? 0x38bdf8 : 0xf8fafc, isWin ? 0x0284c7 : 0);
-                        }
-                    }
-                }
-                // Swept Wings & 4 Engines
-                for (let w = 2; w <= 13; w++) {
-                    const wz = Math.floor(w * 0.45) - 2;
-                    add(-w, 3, wz, 0xe2e8f0);
-                    add(w, 3, wz, 0xe2e8f0);
-                    add(-w, 3, wz + 1, 0x0284c7);
-                    add(w, 3, wz + 1, 0x0284c7);
-                    if (w === 5 || w === 9) {
-                        add(-w, 2, wz - 1, 0x334155);
-                        add(w, 2, wz - 1, 0x334155);
-                    }
-                }
-                // Tail Fin & Landing Gear
-                for (let ty = 3 + bodyH; ty <= 7 + bodyH; ty++) {
-                    add(0, ty, len - 1, 0x0284c7);
-                    add(0, ty, len, 0xf43f5e);
-                }
-                add(0, 1, -len + 3, 0x0f172a);
-                add(-2, 1, 1, 0x0f172a);
-                add(2, 1, 1, 0x0f172a);
-
-            } else if (type === 'concorde') {
-                for (let z = -14; z <= 12; z++) {
-                    const rad = z < -9 ? 0 : 1;
-                    for (let x = -rad; x <= rad; x++) {
-                        add(x, 2, z, 0xf8fafc);
-                        add(x, 3, z, z < -8 ? 0x38bdf8 : 0xf8fafc, z < -8 ? 0x0284c7 : 0);
-                    }
-                }
-                // Delta Wings
-                for (let z = -2; z <= 10; z++) {
-                    const span = Math.floor((z + 3) * 0.75);
-                    for (let x = -span; x <= span; x++) {
-                        add(x, 2, z, 0xe2e8f0);
-                    }
-                }
-                for (let ty = 4; ty <= 7; ty++) add(0, ty, 11, 0xf43f5e);
-                add(0, 1, -7, 0x0f172a);
-                add(-2, 1, 4, 0x0f172a);
-                add(2, 1, 4, 0x0f172a);
-
-            } else if (type === 'cargo_plane') {
-                for (let z = -10; z <= 10; z++) {
-                    for (let x = -2; x <= 2; x++) {
-                        for (let y = 2; y <= 5; y++) {
-                            add(x, y, z, (z < -7 && y === 4) ? 0x38bdf8 : 0x4d7c0f);
-                        }
-                    }
-                }
-                for (let w = 3; w <= 12; w++) {
-                    add(-w, 5, -1, 0x3f6212);
-                    add(w, 5, -1, 0x3f6212);
-                    if (w === 5 || w === 8) {
-                        add(-w, 4, -2, 0x1e293b);
-                        add(w, 4, -2, 0x1e293b);
-                    }
-                }
-                for (let ty = 6; ty <= 9; ty++) add(0, ty, 9, 0x3f6212);
-                add(0, 1, -7, 0x0f172a);
-                add(-2, 1, 1, 0x0f172a);
-                add(2, 1, 1, 0x0f172a);
-
-            } else if (type === 'fighter' || type === 'private_jet' || type === 'biplane') {
-                const bodyCol = type === 'fighter' ? 0x475569 : (type === 'biplane' ? 0xdc2626 : 0xf8fafc);
-                const accentCol = type === 'fighter' ? 0x38bdf8 : (type === 'biplane' ? 0xfacc15 : 0x0284c7);
-                for (let z = -7; z <= 7; z++) {
-                    add(0, 2, z, bodyCol);
-                    if (Math.abs(z) < 5) {
-                        add(-1, 2, z, bodyCol);
-                        add(1, 2, z, bodyCol);
-                    }
-                }
-                add(0, 3, -2, 0x38bdf8, 0x0284c7);
-                for (let w = 2; w <= 6; w++) {
-                    add(-w, 2, 0, accentCol);
-                    add(w, 2, 0, accentCol);
-                    if (type === 'biplane') {
-                        add(-w, 4, 0, accentCol);
-                        add(w, 4, 0, accentCol);
-                    }
-                }
-                add(0, 3, 6, accentCol);
-                add(0, 4, 6, accentCol);
-                add(0, 1, -4, 0x0f172a);
-                add(-1, 1, 2, 0x0f172a);
-                add(1, 1, 2, 0x0f172a);
-
-            } else if (type === 'helicopter' || type === 'apache') {
-                const col = type === 'apache' ? 0x3f6212 : 0xf43f5e;
-                for (let z = -4; z <= 3; z++) {
-                    for (let x = -1; x <= 1; x++) {
-                        add(x, 2, z, z < -1 ? 0x38bdf8 : col, z < -1 ? 0x0284c7 : 0);
-                        add(x, 3, z, col);
-                    }
-                }
-                for (let tz = 4; tz <= 9; tz++) add(0, 3, tz, col);
-                add(0, 4, 9, 0xfacc15);
-                for (let r = -6; r <= 6; r++) {
-                    add(r, 4, -1, 0x0f172a);
-                    add(0, 4, -1 + r, 0x0f172a);
-                }
-                add(-1, 1, -2, 0x64748b);
-                add(1, 1, -2, 0x64748b);
-                add(-1, 1, 2, 0x64748b);
-                add(1, 1, 2, 0x64748b);
-
-            } else {
-                // Ground Vehicles (Supercars, Police, Firetruck, Bus, Fuel Tanker, Monster Truck)
-                const colMap = {
-                    supercar: 0xf43f5e,
-                    police: 0x1e293b,
-                    firetruck: 0xdc2626,
-                    bus: 0xfacc15,
-                    fueltruck: 0xf8fafc,
-                    baggage_cart: 0x38bdf8,
-                    monster: 0x9333ea
-                };
-                const c = colMap[type] || 0x0284c7;
-                const len = (type === 'bus' || type === 'firetruck' || type === 'fueltruck') ? 5 : 3;
-                const h = (type === 'bus' || type === 'firetruck' || type === 'fueltruck') ? 3 : 2;
-                const wheelY = type === 'monster' ? 1 : 0;
-
-                for (let z = -len; z <= len; z++) {
-                    for (let x = -1; x <= 1; x++) {
-                        add(x, wheelY + 1, z, c);
-                        if (Math.abs(z) < len - 1) {
-                            add(x, wheelY + h, z, type === 'fueltruck' && z > -2 ? 0xf43f5e : (z < 0 ? 0x38bdf8 : c));
-                        }
-                    }
-                }
-                if (type === 'police' || type === 'firetruck') {
-                    add(0, wheelY + h + 1, -1, 0x38bdf8, 0x0284c7);
-                }
-                // Wheels
-                [-len + 1, len - 1].forEach(wz => {
-                    add(-2, wheelY, wz, 0x0f172a);
-                    add(2, wheelY, wz, 0x0f172a);
-                });
             }
 
-            return voxels;
-        }
-
-        // =========================================================================
-        // 6. VOXEL STRUCTURE CLASS (INSTANCED RENDERING + FLOOD-FILL COLLAPSE)
-        // =========================================================================
-        class VoxelStructure {
-            constructor(type, worldPos, rotY = 0) {
-                this.type = type;
-                this.meta = CATALOG.find(c => c.id === type) || { name: type, isVehicle: false };
-                this.group = new THREE.Group();
-                this.group.position.copy(worldPos);
-                this.group.rotation.y = rotY;
-                scene.add(this.group);
-
-                this.voxels = [];
-                this.voxelMap = new Map();
-                this.velocity = new THREE.Vector3();
-                this.speed = 0;
-                this.pitch = 0;
-                this.roll = 0;
-                this.isWrecked = false;
-                this.initialCount = 0;
-
-                const bp = generateVoxelBlueprint(type);
-                bp.forEach(v => {
-                    const key = `${v.x},${v.y},${v.z}`;
-                    if (!this.voxelMap.has(key)) {
-                        const obj = { ...v, key };
-                        this.voxels.push(obj);
-                        this.voxelMap.set(key, obj);
-                    }
-                });
-                this.initialCount = this.voxels.length;
-                this.rebuildInstancedMesh();
-            }
-
-            rebuildInstancedMesh() {
-                if (this.instancedMesh) {
-                    this.group.remove(this.instancedMesh);
-                    this.instancedMesh.dispose();
-                    this.instancedMesh = null;
-                }
-                if (this.voxels.length === 0) return;
-
-                const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.25 });
-                const mesh = new THREE.InstancedMesh(unitBoxGeo, mat, this.voxels.length);
-                mesh.castShadow = true;
-                mesh.receiveShadow = true;
-
-                const dummy = new THREE.Object3D();
-                const col = new THREE.Color();
-                this.voxels.forEach((v, idx) => {
-                    dummy.position.set(v.x, v.y + 0.5, v.z);
-                    dummy.updateMatrix();
-                    mesh.setMatrixAt(idx, dummy.matrix);
-                    col.setHex(v.color);
-                    mesh.setColorAt(idx, col);
-                });
+            for (const [idStr, mesh] of Object.entries(instancedMeshes)) {
+                const count = counts[idStr];
+                mesh.count = count;
                 mesh.instanceMatrix.needsUpdate = true;
                 if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-                this.instancedMesh = mesh;
-                this.group.add(mesh);
-            }
-
-            getIntegrity() {
-                if (this.initialCount === 0) return 0;
-                return Math.max(0, Math.round((this.voxels.length / this.initialCount) * 100));
-            }
-
-            wreckVehicle(reason = 'Severe Collision!') {
-                if (this.isWrecked) return;
-                this.isWrecked = true;
-                this.speed = 0;
-                if (controlledVehicle === this) {
-                    exitVehicle();
-                    showToast(`💥 ${this.meta.name} WRECKED (${reason}) — Disabled!`, 'rose');
+                if (mesh.geometry && !mesh.geometry.boundingSphere) {
+                    mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, GRID_Y * 0.5, 0), Math.max(GRID_X, GRID_Y, GRID_Z));
                 }
-                // Snap elevator cables if a building suffers heavy structural collapse
-                buildingElevators.forEach(el => {
-                    if (el.building === this && !el.cablesSnapped) {
-                        el.cablesSnapped = true;
-                        showToast('⚠️ Elevator Cables Snapped!', 'amber');
-                    }
-                });
             }
 
-            damageSphere(worldCenter, radius, blastForce = 20) {
-                if (this.voxels.length === 0) return;
-                this.group.updateMatrixWorld(true);
-                const localCenter = this.group.worldToLocal(worldCenter.clone());
-                const rSq = radius * radius;
-                let removedAny = false;
+            document.getElementById('stat-voxels').textContent = totalVoxels;
+        }
 
-                for (let i = this.voxels.length - 1; i >= 0; i--) {
-                    const v = this.voxels[i];
-                    const dx = v.x - localCenter.x;
-                    const dy = (v.y + 0.5) - localCenter.y;
-                    const dz = v.z - localCenter.z;
-                    const dSq = dx * dx + dy * dy + dz * dz;
+        // --- BFS STRUCTURAL INTEGRITY & COLLAPSE SOLVER ---
+        function checkStructuralIntegrity() {
+            const totalSize = GRID_X * GRID_Y * GRID_Z;
+            const visited = new Uint8Array(totalSize);
+            const queue = new Int32Array(totalSize);
+            let head = 0;
+            let tail = 0;
 
-                    if (dSq <= rSq) {
-                        this.voxelMap.delete(v.key);
-                        this.voxels.splice(i, 1);
-                        removedAny = true;
-
-                        // Spawn flying physics debris chunk for every 2nd destroyed voxel
-                        if (Math.random() < 0.55 && looseDebris.length < 380) {
-                            const wPos = this.group.localToWorld(new THREE.Vector3(v.x, v.y + 0.5, v.z));
-                            const dir = wPos.clone().sub(worldCenter).normalize();
-                            dir.y = Math.abs(dir.y) + 0.35;
-                            spawnDebrisChunk(wPos, v.color, dir.multiplyScalar(blastForce * (0.4 + Math.random() * 0.7)));
-                        }
-                    }
-                }
-
-                if (removedAny) {
-                    // Check structural disconnection for grounded buildings
-                    if (!this.meta.isVehicle && this.voxels.length > 0) {
-                        this.detachFloatingClusters(worldCenter, blastForce * 0.4);
-                    }
-                    this.rebuildInstancedMesh();
-
-                    if (this.meta.isVehicle && this.getIntegrity() < 55) {
-                        this.wreckVehicle('Hull Integrity Critical');
-                    }
-                    if (!this.meta.isVehicle && this.getIntegrity() < 65) {
-                        buildingElevators.forEach(el => {
-                            if (el.building === this) el.cablesSnapped = true;
-                        });
+            // 1. Seed BFS with all solid voxels touching the ground (y = 0)
+            for (let z = 0; z < GRID_Z; z++) {
+                for (let x = 0; x < GRID_X; x++) {
+                    const idx = getIndex(x, 0, z);
+                    if (voxelGrid[idx] !== MAT_AIR) {
+                        visited[idx] = 1;
+                        queue[tail++] = idx;
                     }
                 }
             }
 
-            detachFloatingClusters(blastCenter, force) {
-                const visited = new Set();
-                const queue = [];
-
-                this.voxels.forEach(v => {
-                    if (v.y <= 1) {
-                        visited.add(v.key);
-                        queue.push(v);
-                    }
-                });
-
-                const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-                let head = 0;
-                while (head < queue.length) {
-                    const curr = queue[head++];
-                    for (let d of dirs) {
-                        const nk = `${curr.x + d[0]},${curr.y + d[1]},${curr.z + d[2]}`;
-                        if (!visited.has(nk) && this.voxelMap.has(nk)) {
-                            visited.add(nk);
-                            queue.push(this.voxelMap.get(nk));
-                        }
-                    }
-                }
-
-                for (let i = this.voxels.length - 1; i >= 0; i--) {
-                    const v = this.voxels[i];
-                    if (!visited.has(v.key)) {
-                        this.voxelMap.delete(v.key);
-                        this.voxels.splice(i, 1);
-                        if (Math.random() < 0.45 && looseDebris.length < 380) {
-                            const wPos = this.group.localToWorld(new THREE.Vector3(v.x, v.y + 0.5, v.z));
-                            spawnDebrisChunk(wPos, v.color, new THREE.Vector3((Math.random()-0.5)*force, -2, (Math.random()-0.5)*force));
-                        }
-                    }
-                }
-            }
-        }
-
-        function spawnVoxelEntity(type, pos, rotY = 0) {
-            const s = new VoxelStructure(type, pos, rotY);
-            structures.push(s);
-            attachElevatorsForBuilding(s);
-            return s;
-        }
-
-        // =========================================================================
-        // 7. WORKING GLASS ELEVATORS IN TERMINAL, ATC TOWERS & SKYSCRAPERS
-        // =========================================================================
-        function attachElevatorsForBuilding(building) {
-            building.group.updateMatrixWorld(true);
-
-            const createCar = (localX, localZ, width, depth, stopsY, labels) => {
-                const carGroup = new THREE.Group();
-                const deck = new THREE.Mesh(
-                    new THREE.BoxGeometry(width, 0.25, depth),
-                    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 })
-                );
-                carGroup.add(deck);
-
-                const roof = new THREE.Mesh(
-                    new THREE.BoxGeometry(width, 0.2, depth),
-                    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4 })
-                );
-                roof.position.y = 2.4;
-                carGroup.add(roof);
-
-                // 3 Glass Walls (South side open for walking in/out)
-                const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42, roughness: 0.1 });
-                const backWall = new THREE.Mesh(new THREE.BoxGeometry(width, 2.3, 0.08), glassMat);
-                backWall.position.set(0, 1.2, -depth / 2);
-                carGroup.add(backWall);
-
-                const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.3, depth), glassMat);
-                leftWall.position.set(-width / 2, 1.2, 0);
-                carGroup.add(leftWall);
-
-                const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.3, depth), glassMat);
-                rightWall.position.set(width / 2, 1.2, 0);
-                carGroup.add(rightWall);
-
-                const worldBase = building.group.localToWorld(new THREE.Vector3(localX, stopsY[0], localZ));
-                carGroup.position.copy(worldBase);
-                carGroup.rotation.y = building.group.rotation.y;
-                scene.add(carGroup);
-
-                buildingElevators.push({
-                    building,
-                    mesh: carGroup,
-                    localX,
-                    localZ,
-                    width,
-                    depth,
-                    stopsY,
-                    labels,
-                    currentStopIdx: 0,
-                    targetY: worldBase.y,
-                    cablesSnapped: false,
-                    fallVel: 0,
-                    autoTimer: 3.0
-                });
-            };
-
-            if (building.type === 'bldg_terminal') {
-                createCar(12.5, 0.2, 1.85, 1.85, [1.0, 9.85], ['Level 1: Arrivals', 'Level 2: Departures']);
-            } else if (building.type === 'bldg_atc') {
-                createCar(0, 4.0, 1.4, 1.4, [0.3, 27.85], ['Tower Base', '90ft Control Cab']);
-            } else if (building.type === 'bldg_skyscraper') {
-                createCar(0, 0, 2.4, 2.4, [0.85, 9.85, 18.85, 30.85], ['Lobby (FL 1)', 'Floor 4', 'Floor 7', 'Sky Rooftop (FL 10)']);
-            }
-        }
-
-        function triggerNearestElevator() {
-            const refPos = isWalkMode ? walkPos : camTarget;
-            let best = null;
-            let bestDist = 14;
-            buildingElevators.forEach(el => {
-                if (el.cablesSnapped) return;
-                const d = Math.hypot(refPos.x - el.mesh.position.x, refPos.z - el.mesh.position.z);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = el;
-                }
-            });
-            if (!best) {
-                showToast('Walk closer to a Terminal, Tower, or Skyscraper Elevator!', 'slate');
-                return;
-            }
-            best.currentStopIdx = (best.currentStopIdx + 1) % best.stopsY.length;
-            best.targetY = best.building.group.position.y + best.stopsY[best.currentStopIdx];
-            best.autoTimer = 6.0;
-            playSound('spawn');
-            showToast(`🛗 Elevator heading to ${best.labels[best.currentStopIdx]}`, 'sky');
-        }
-
-        // =========================================================================
-        // 8. BUILD INITIAL DUAL-AIRPORT + METROPOLIS WORLD
-        // =========================================================================
-        function spawnArrivalsBaggageCarousels(terminalPos) {
-            const colors = [0xf43f5e, 0xfacc15, 0x38bdf8, 0xa855f7, 0x10b981];
-            [-22, 0, 22].forEach((offsetX, cIdx) => {
-                for (let i = 0; i < 6; i++) {
-                    const bag = new THREE.Mesh(
-                        new THREE.BoxGeometry(0.65, 0.45, 0.45),
-                        new THREE.MeshStandardMaterial({ color: colors[(i + cIdx) % colors.length], roughness: 0.4 })
-                    );
-                    scene.add(bag);
-                    baggageItems.push({
-                        mesh: bag,
-                        cx: terminalPos.x + offsetX,
-                        cz: terminalPos.z,
-                        angle: (i / 6) * Math.PI * 2
-                    });
-                }
-            });
-        }
-
-        function buildInitialWorld() {
-            // 1. Massive 2-Level International Airport Terminal
-            const termPos = new THREE.Vector3(0, 0, 12);
-            spawnVoxelEntity('bldg_terminal', termPos, 0);
-            spawnArrivalsBaggageCarousels(termPos);
-
-            // 2. Parked Airliners directly docked at Level 2 Walkthrough Jetbridge Gates A1 - A4!
-            spawnVoxelEntity('airliner', new THREE.Vector3(-27, 0, -27), Math.PI);
-            spawnVoxelEntity('a380', new THREE.Vector3(-9, 0, -28), Math.PI);
-            spawnVoxelEntity('concorde', new THREE.Vector3(9, 0, -27), Math.PI);
-            spawnVoxelEntity('airliner', new THREE.Vector3(27, 0, -27), Math.PI);
-
-            // 3. Tall ATC Towers & Jumbo Hangars
-            spawnVoxelEntity('bldg_atc', new THREE.Vector3(-56, 0, -18), 0);
-            spawnVoxelEntity('bldg_atc', new THREE.Vector3(165, 0, 95), Math.PI);
-            spawnVoxelEntity('bldg_hangar', new THREE.Vector3(-95, 0, -35), Math.PI / 2);
-            spawnVoxelEntity('bldg_hangar', new THREE.Vector3(95, 0, -35), -Math.PI / 2);
-            spawnVoxelEntity('bldg_fueldepot', new THREE.Vector3(122, 0, -45), 0);
-
-            // 4. Downtown Skyscrapers & Airport Grand Hotel
-            spawnVoxelEntity('bldg_hotel', new THREE.Vector3(-58, 0, 38), 0);
-            spawnVoxelEntity('bldg_skyscraper', new THREE.Vector3(-95, 0, 95), 0);
-            spawnVoxelEntity('bldg_skyscraper', new THREE.Vector3(-55, 0, 105), 0);
-            spawnVoxelEntity('bldg_skyscraper', new THREE.Vector3(-15, 0, 102), 0);
-            spawnVoxelEntity('bldg_skyscraper', new THREE.Vector3(35, 0, 102), 0);
-
-            // 5. Aircraft & Ground Fleet ready to fly/drive
-            spawnVoxelEntity('cargo_plane', new THREE.Vector3(-85, 0, -95), Math.PI / 2);
-            spawnVoxelEntity('fighter', new THREE.Vector3(185, 0, 115), -Math.PI / 2);
-            spawnVoxelEntity('apache', new THREE.Vector3(185, 0, 148), -Math.PI / 2);
-            spawnVoxelEntity('helicopter', new THREE.Vector3(56, 0, -14), 0);
-            spawnVoxelEntity('private_jet', new THREE.Vector3(62, 0, -48), Math.PI);
-
-            spawnVoxelEntity('supercar', new THREE.Vector3(-24, 0, 42), Math.PI / 2);
-            spawnVoxelEntity('police', new THREE.Vector3(22, 0, 42), -Math.PI / 2);
-            spawnVoxelEntity('firetruck', new THREE.Vector3(44, 0, -24), 0);
-            spawnVoxelEntity('fueltruck', new THREE.Vector3(48, 0, -42), 0);
-            spawnVoxelEntity('bus', new THREE.Vector3(-10, 0, 36), Math.PI / 2);
-            spawnVoxelEntity('monster', new THREE.Vector3(-42, 0, 65), Math.PI / 2);
-        }
-
-        // =========================================================================
-        // 9. PHYSICS DEBRIS, BLAST CRATERS & ARSENAL WEAPONS
-        // =========================================================================
-        function spawnDebrisChunk(pos, colorHex, vel) {
-            const mesh = new THREE.Mesh(unitBoxGeo, getVoxelMaterial(colorHex));
-            mesh.position.copy(pos);
-            mesh.scale.setScalar(0.75 + Math.random() * 0.45);
-            scene.add(mesh);
-            looseDebris.push({
-                mesh,
-                vel: vel.clone(),
-                rotVel: new THREE.Vector3((Math.random()-0.5)*10, (Math.random()-0.5)*10, (Math.random()-0.5)*10),
-                life: 14 + Math.random() * 6
-            });
-        }
-
-        function clearLooseDebris() {
-            looseDebris.forEach(d => scene.remove(d.mesh));
-            looseDebris = [];
-            showToast('🧹 Cleared loose voxel debris', 'amber');
-        }
-
-        function spawnBlastCrater(worldPos, radius) {
-            if (worldPos.y > 3.8) return;
-
-            const craterRadius = Math.max(2.2, radius * 0.92);
-            const depth = Math.min(1.45, craterRadius * 0.24);
-            const craterGroup = new THREE.Group();
-            craterGroup.position.set(worldPos.x, 0.055, worldPos.z);
-
-            const rimGeo = new THREE.TorusGeometry(craterRadius * 0.92, craterRadius * 0.16, 8, 24);
-            const rimMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
-            const rim = new THREE.Mesh(rimGeo, rimMat);
-            rim.rotation.x = Math.PI / 2;
-            rim.scale.set(1, 1, 0.45);
-            craterGroup.add(rim);
-
-            const bowlGeo = new THREE.CircleGeometry(craterRadius * 0.95, 24);
-            const bowlMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 1.0 });
-            const bowl = new THREE.Mesh(bowlGeo, bowlMat);
-            bowl.rotation.x = -Math.PI / 2;
-            bowl.position.y = 0.01;
-            craterGroup.add(bowl);
-
-            const emberGeo = new THREE.RingGeometry(craterRadius * 0.15, craterRadius * 0.48, 20);
-            const emberMat = new THREE.MeshBasicMaterial({
-                color: 0xea580c,
-                transparent: true,
-                opacity: 0.65,
-                side: THREE.DoubleSide
-            });
-            const ember = new THREE.Mesh(emberGeo, emberMat);
-            ember.rotation.x = -Math.PI / 2;
-            ember.position.y = 0.02;
-            craterGroup.add(ember);
-
-            scene.add(craterGroup);
-
-            if (blastCraters.length >= 45) {
-                const oldest = blastCraters.shift();
-                scene.remove(oldest.mesh);
-                oldest.mesh.traverse(child => {
-                    if (child.geometry) child.geometry.dispose();
-                    if (child.material) child.material.dispose();
-                });
-            }
-
-            blastCraters.push({
-                mesh: craterGroup,
-                x: worldPos.x,
-                z: worldPos.z,
-                radius: craterRadius,
-                depth,
-                emberMat,
-                heat: 1.0
-            });
-        }
-
-        function triggerExplosion(center, radius = 5.5, force = 24, playAudio = true) {
-            if (playAudio) playSound('explosion');
-            spawnBlastCrater(center, radius);
-
-            // Flash Sphere
-            const flash = new THREE.Mesh(
-                new THREE.SphereGeometry(radius * 0.7, 12, 12),
-                new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 })
-            );
-            flash.position.copy(center);
-            scene.add(flash);
-            explosionParticles.push({ mesh: flash, vel: new THREE.Vector3(), life: 0.35, maxLife: 0.35, grow: 14 });
-
-            // Fire & Smoke Plumes
-            for (let i = 0; i < 12; i++) {
-                const isFire = i < 7;
-                const p = new THREE.Mesh(
-                    new THREE.BoxGeometry(1.1, 1.1, 1.1),
-                    new THREE.MeshBasicMaterial({ color: isFire ? 0xfacc15 : 0x334155, transparent: true, opacity: 0.9 })
-                );
-                p.position.copy(center);
-                scene.add(p);
-                explosionParticles.push({
-                    mesh: p,
-                    vel: new THREE.Vector3((Math.random()-0.5)*16, 4 + Math.random()*14, (Math.random()-0.5)*16),
-                    life: 0.6 + Math.random() * 0.5,
-                    maxLife: 1.0,
-                    grow: 2.5
-                });
-            }
-
-            // Damage Voxel Structures
-            structures.forEach(s => {
-                s.damageSphere(center, radius, force);
-            });
-
-            // Fling Loose Debris
-            looseDebris.forEach(d => {
-                const dist = d.mesh.position.distanceTo(center);
-                if (dist < radius * 1.6) {
-                    const push = d.mesh.position.clone().sub(center).normalize().multiplyScalar(force * (1 - dist / (radius * 1.6)));
-                    push.y += 8;
-                    d.vel.add(push);
-                }
-            });
-        }
-
-        function fireWeaponFromRay(ray) {
-            initAudio();
-            const origin = ray.origin.clone().add(ray.direction.clone().multiplyScalar(1.8));
-            const dir = ray.direction.clone().normalize();
-
-            if (currentTool === 'laser') {
-                playSound('shoot');
-                const targetPt = ray.origin.clone().add(dir.clone().multiplyScalar(140));
-                const beamGeo = new THREE.CylinderGeometry(0.18, 0.18, 140, 8);
-                beamGeo.rotateX(Math.PI / 2);
-                const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-                beam.position.copy(ray.origin).add(dir.clone().multiplyScalar(70));
-                beam.lookAt(targetPt);
-                scene.add(beam);
-                explosionParticles.push({ mesh: beam, vel: new THREE.Vector3(), life: 0.14, maxLife: 0.14, grow: 0 });
-
-                // Carve along beam
-                for (let step = 4; step <= 130; step += 4) {
-                    const pt = ray.origin.clone().add(dir.clone().multiplyScalar(step));
-                    structures.forEach(s => s.damageSphere(pt, 2.4, 15));
-                    if (pt.y <= 0.3) {
-                        spawnBlastCrater(pt, 2.6);
-                        break;
-                    }
-                }
-                return;
-            }
-
-            const speedMap = {
-                rocket: 85,
-                cannon: 115,
-                c4: 38,
-                blackhole: 58,
-                meteor: 95,
-                plasma: 78,
-                vortex: 55,
-                cluster: 72
-            };
-            const colorMap = {
-                rocket: 0xf43f5e,
-                cannon: 0xfacc15,
-                c4: 0x10b981,
-                blackhole: 0xa855f7,
-                meteor: 0xea580c,
-                plasma: 0x38bdf8,
-                vortex: 0x2dd4bf,
-                cluster: 0xfb7185
-            };
-
-            playSound(currentTool === 'plasma' || currentTool === 'vortex' ? 'plasma' : 'shoot');
-
-            let spawnOrigin = origin;
-            let launchDir = dir;
-            if (currentTool === 'meteor') {
-                const groundHit = new THREE.Vector3();
-                if (ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), groundHit)) {
-                    spawnOrigin = groundHit.clone().add(new THREE.Vector3((Math.random()-0.5)*35, 130, (Math.random()-0.5)*35));
-                    launchDir = groundHit.clone().sub(spawnOrigin).normalize();
-                }
-            }
-
-            const projMesh = new THREE.Mesh(
-                new THREE.SphereGeometry(currentTool === 'meteor' ? 1.8 : 0.45, 10, 10),
-                new THREE.MeshBasicMaterial({ color: colorMap[currentTool] || 0xf43f5e })
-            );
-            projMesh.position.copy(spawnOrigin);
-            scene.add(projMesh);
-
-            projectiles.push({
-                mesh: projMesh,
-                type: currentTool,
-                vel: launchDir.multiplyScalar(speedMap[currentTool] || 80),
-                gravity: currentTool === 'c4' ? 28 : (currentTool === 'cannon' ? 9.8 : 2.5),
-                life: 6.0
-            });
-        }
-
-        function detonateAllC4() {
-            if (c4Charges.length === 0) {
-                showToast('No C4 charges planted! Select C4 [4] and click to plant.', 'slate');
-                return;
-            }
-            c4Charges.forEach(c => {
-                triggerExplosion(c.mesh.position.clone(), 7.5, 34, true);
-                scene.remove(c.mesh);
-            });
-            c4Charges = [];
-            showToast('🔥 Detonated all C4 charges!', 'rose');
-        }
-
-        // =========================================================================
-        // 10. SOLID VOXEL COLLISION FOR WALK MODE (WALLS, FLOORS, STAIRS, CRATERS)
-        // =========================================================================
-        function isVoxelSolidAtWorld(wx, wy, wz) {
-            const p = new THREE.Vector3(wx, wy, wz);
-            for (let s of structures) {
-                if (s.voxels.length === 0) continue;
-                const local = s.group.worldToLocal(p.clone());
-                const vx = Math.round(local.x);
-                const vy = Math.floor(local.y);
-                const vz = Math.round(local.z);
-                if (s.voxelMap.has(`${vx},${vy},${vz}`)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        function checkPlayerBodyCollision(eyePos) {
-            const r = 0.34;
-            const heights = [eyePos.y - 1.35, eyePos.y - 0.75, eyePos.y - 0.15];
-            const offsets = [
-                [0, 0], [r, 0], [-r, 0], [0, r], [0, -r],
-                [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7]
+            // 2. Flood-fill through 6-connected neighbors
+            const neighbors = [
+                [1, 0, 0], [-1, 0, 0],
+                [0, 1, 0], [0, -1, 0],
+                [0, 0, 1], [0, 0, -1]
             ];
-            for (let hy of heights) {
-                for (let [ox, oz] of offsets) {
-                    if (isVoxelSolidAtWorld(eyePos.x + ox, hy, eyePos.z + oz)) {
-                        return true;
+
+            while (head < tail) {
+                const currIdx = queue[head++];
+                const cy = Math.floor(currIdx / (GRID_X * GRID_Z));
+                const rem = currIdx % (GRID_X * GRID_Z);
+                const cz = Math.floor(rem / GRID_X);
+                const cx = rem % GRID_X;
+
+                for (let i = 0; i < 6; i++) {
+                    const nx = cx + neighbors[i][0];
+                    const ny = cy + neighbors[i][1];
+                    const nz = cz + neighbors[i][2];
+
+                    if (inBounds(nx, ny, nz)) {
+                        const nIdx = getIndex(nx, ny, nz);
+                        if (voxelGrid[nIdx] !== MAT_AIR && !visited[nIdx]) {
+                            visited[nIdx] = 1;
+                            queue[tail++] = nIdx;
+                        }
                     }
                 }
             }
-            return false;
-        }
 
-        function getSolidFloorUnderPlayer(eyePos) {
-            let maxFloorEyeY = 2.0;
+            // 3. Group unvisited (floating/disconnected) voxels into connected islands
+            const islandVisited = new Uint8Array(totalSize);
+            let detachedAny = false;
 
-            // Dip player slightly downward when walking inside a ground blast crater
-            for (let c of blastCraters) {
-                const dx = eyePos.x - c.x;
-                const dz = eyePos.z - c.z;
-                const dist = Math.sqrt(dx * dx + dz * dz);
-                if (dist < c.radius * 0.9) {
-                    const dip = c.depth * (1 - dist / (c.radius * 0.9));
-                    maxFloorEyeY = Math.min(maxFloorEyeY, 2.0 - dip);
+            for (let y = 1; y < GRID_Y; y++) {
+                for (let z = 0; z < GRID_Z; z++) {
+                    for (let x = 0; x < GRID_X; x++) {
+                        const idx = getIndex(x, y, z);
+                        if (voxelGrid[idx] !== MAT_AIR && !visited[idx] && !islandVisited[idx]) {
+                            // Extract this connected floating island
+                            const clusterVoxels = [];
+                            let iHead = 0, iTail = 0;
+                            queue[iTail++] = idx;
+                            islandVisited[idx] = 1;
+
+                            while (iHead < iTail) {
+                                const cIdx = queue[iHead++];
+                                const cy = Math.floor(cIdx / (GRID_X * GRID_Z));
+                                const rem = cIdx % (GRID_X * GRID_Z);
+                                const cz = Math.floor(rem / GRID_X);
+                                const cx = rem % GRID_X;
+
+                                clusterVoxels.push({
+                                    x: cx, y: cy, z: cz,
+                                    mat: voxelGrid[cIdx]
+                                });
+
+                                // Remove from static voxel grid
+                                voxelGrid[cIdx] = MAT_AIR;
+                                detachedAny = true;
+
+                                for (let i = 0; i < 6; i++) {
+                                    const nx = cx + neighbors[i][0];
+                                    const ny = cy + neighbors[i][1];
+                                    const nz = cz + neighbors[i][2];
+                                    if (inBounds(nx, ny, nz)) {
+                                        const nIdx = getIndex(nx, ny, nz);
+                                        if (voxelGrid[nIdx] !== MAT_AIR && !visited[nIdx] && !islandVisited[nIdx]) {
+                                            islandVisited[nIdx] = 1;
+                                            queue[iTail++] = nIdx;
+                                        }
+                                    }
+                                }
+                            }
+
+                            spawnFallingCluster(clusterVoxels);
+                        }
+                    }
                 }
             }
 
-            const footY = eyePos.y - 1.85;
-            const r = 0.32;
-            const checkPts = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]];
+            if (detachedAny) {
+                computeStructuralLoad();
+                rebuildVoxelMeshes();
+            }
+        }
 
-            // Check Voxel Floors, Escalator Steps & Rooftops
-            for (let [ox, oz] of checkPts) {
-                const probe = new THREE.Vector3(eyePos.x + ox, footY, eyePos.z + oz);
-                for (let s of structures) {
-                    if (s.voxels.length === 0) continue;
-                    const local = s.group.worldToLocal(probe.clone());
-                    const vx = Math.round(local.x);
-                    const vz = Math.round(local.z);
-                    const topY = Math.floor(local.y + 0.6);
-                    for (let y = topY; y >= Math.max(0, topY - 2); y--) {
-                        if (s.voxelMap.has(`${vx},${y},${vz}`)) {
-                            const worldTop = s.group.localToWorld(new THREE.Vector3(vx, y + 1.0, vz)).y;
-                            if (worldTop <= footY + 1.15) {
-                                maxFloorEyeY = Math.max(maxFloorEyeY, worldTop + 1.85);
+        // --- DYNAMIC FALLING VOXEL CLUSTERS ---
+        function spawnFallingCluster(voxels) {
+            if (voxels.length === 0) return;
+
+            // If very small (1-2 voxels), turn directly into debris particles for performance
+            if (voxels.length <= 2) {
+                const wPos = new THREE.Vector3();
+                voxels.forEach(v => {
+                    gridToWorld(v.x, v.y, v.z, wPos);
+                    spawnDebrisBurst(wPos, v.mat, 4);
+                });
+                return;
+            }
+
+            // Compute Center of Mass
+            const com = new THREE.Vector3();
+            let minY = Infinity;
+            voxels.forEach(v => {
+                const wp = gridToWorld(v.x, v.y, v.z);
+                com.add(wp);
+                if (wp.y < minY) minY = wp.y;
+            });
+            com.divideScalar(voxels.length);
+
+            // Create a Three.js Group containing local voxel meshes
+            const group = new THREE.Group();
+            group.position.copy(com);
+
+            // Group voxels by material inside this cluster using InstancedMesh for speed
+            const byMat = {};
+            voxels.forEach(v => {
+                if (!byMat[v.mat]) byMat[v.mat] = [];
+                byMat[v.mat].push(v);
+            });
+
+            const dummy = new THREE.Object3D();
+            for (const [matIdStr, list] of Object.entries(byMat)) {
+                const matId = parseInt(matIdStr);
+                const props = MATERIALS[matId];
+                const mat = new THREE.MeshStandardMaterial({
+                    color: props.color,
+                    roughness: props.roughness,
+                    metalness: props.metalness,
+                    transparent: props.transparent,
+                    opacity: props.opacity
+                });
+                const im = new THREE.InstancedMesh(boxGeo, mat, list.length);
+                im.castShadow = true;
+                im.receiveShadow = true;
+
+                list.forEach((v, idx) => {
+                    const wp = gridToWorld(v.x, v.y, v.z);
+                    dummy.position.copy(wp).sub(com);
+                    dummy.updateMatrix();
+                    im.setMatrixAt(idx, dummy.matrix);
+                });
+                im.instanceMatrix.needsUpdate = true;
+                group.add(im);
+            }
+
+            scene.add(group);
+
+            fallingClusters.push({
+                group,
+                voxels,
+                com: com.clone(),
+                halfHeight: Math.max(0.5, com.y - minY + 0.5),
+                vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, -0.5, (Math.random() - 0.5) * 1.5),
+                angVel: new THREE.Vector3(
+                    (Math.random() - 0.5) * 1.2,
+                    (Math.random() - 0.5) * 0.6,
+                    (Math.random() - 0.5) * 1.2
+                ),
+                age: 0
+            });
+        }
+
+        // --- PARTICLE EFFECTS ---
+        function spawnDebrisBurst(worldPos, matId, count = 6) {
+            const props = MATERIALS[matId] || MATERIALS[MAT_CONCRETE];
+            const mat = new THREE.MeshStandardMaterial({
+                color: props.color,
+                roughness: props.roughness,
+                metalness: props.metalness,
+                transparent: props.transparent,
+                opacity: props.opacity
+            });
+
+            for (let i = 0; i < count; i++) {
+                if (debrisParticles.length > 450) {
+                    const oldest = debrisParticles.shift();
+                    scene.remove(oldest.mesh);
+                }
+
+                const mesh = new THREE.Mesh(particleGeo, mat);
+                mesh.position.copy(worldPos).add(new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.7,
+                    (Math.random() - 0.5) * 0.7,
+                    (Math.random() - 0.5) * 0.7
+                ));
+                mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+                mesh.castShadow = true;
+                scene.add(mesh);
+
+                debrisParticles.push({
+                    mesh,
+                    vel: new THREE.Vector3(
+                        (Math.random() - 0.5) * 11,
+                        Math.random() * 8 + 2,
+                        (Math.random() - 0.5) * 11
+                    ),
+                    rotVel: new THREE.Vector3(
+                        (Math.random() - 0.5) * 12,
+                        (Math.random() - 0.5) * 12,
+                        (Math.random() - 0.5) * 12
+                    ),
+                    life: 1.8 + Math.random() * 1.5
+                });
+            }
+        }
+
+        function spawnFlashLight(pos, colorHex = 0xff7700, intensity = 8, distance = 18) {
+            const light = new THREE.PointLight(colorHex, intensity, distance);
+            light.position.copy(pos);
+            scene.add(light);
+            flashLights.push({ light, life: 0.25, maxLife: 0.25 });
+        }
+
+        // --- DEMOLITION TOOLS IMPLEMENTATION ---
+        function destroyVoxelAt(gx, gy, gz, particleCount = 4) {
+            if (!inBounds(gx, gy, gz)) return false;
+            const idx = getIndex(gx, gy, gz);
+            const mat = voxelGrid[idx];
+            if (mat === MAT_AIR) return false;
+
+            voxelGrid[idx] = MAT_AIR;
+            const wp = gridToWorld(gx, gy, gz);
+            spawnDebrisBurst(wp, mat, particleCount);
+            return true;
+        }
+
+        // Tool 1: Sledgehammer
+        function useSledgehammer(hitGrid) {
+            const radius = 1.6;
+            let destroyed = false;
+            const rCeil = Math.ceil(radius);
+
+            for (let dy = -rCeil; dy <= rCeil; dy++) {
+                for (let dz = -rCeil; dz <= rCeil; dz++) {
+                    for (let dx = -rCeil; dx <= rCeil; dx++) {
+                        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        if (dist <= radius) {
+                            const gx = hitGrid.x + dx;
+                            const gy = hitGrid.y + dy;
+                            const gz = hitGrid.z + dz;
+                            if (inBounds(gx, gy, gz)) {
+                                const mat = voxelGrid[getIndex(gx, gy, gz)];
+                                // Sledgehammer struggles against thick steel unless hit directly at center
+                                if (mat === MAT_STEEL && dist > 0.6) continue;
+                                if (destroyVoxelAt(gx, gy, gz, 5)) destroyed = true;
                             }
+                        }
+                    }
+                }
+            }
+
+            if (destroyed) {
+                computeStructuralLoad();
+                rebuildVoxelMeshes();
+                checkStructuralIntegrity();
+            }
+        }
+
+        // Tool 2: C4 Explosive Charge (Places timed charge that detonates with blast ray attenuation)
+        function placeExplosive(worldPos) {
+            const c4Geo = new THREE.BoxGeometry(0.7, 0.35, 0.5);
+            const c4Mat = new THREE.MeshStandardMaterial({
+                color: 0xef4444,
+                emissive: 0x991b1b,
+                emissiveIntensity: 0.8
+            });
+            const mesh = new THREE.Mesh(c4Geo, c4Mat);
+            mesh.position.copy(worldPos);
+            scene.add(mesh);
+
+            activeExplosives.push({
+                mesh,
+                timer: 1.15 // Detonates after 1.15 seconds
+            });
+            showToast('💣 C4 Charge Planted! Stand clear...');
+        }
+
+        function detonateExplosive(worldPos) {
+            spawnFlashLight(worldPos, 0xff6b00, 14, 26);
+            const centerGrid = worldToGrid(worldPos.x, worldPos.y, worldPos.z);
+            const blastEnergy = 13.5;
+            const maxRadius = 7;
+            let destroyed = false;
+
+            // Cast rays in a sphere around blast center so steel walls shield behind them
+            const samples = 140;
+            for (let i = 0; i < samples; i++) {
+                // Fibonacci sphere distribution
+                const y = 1 - (i / (samples - 1)) * 2;
+                const radiusAtY = Math.sqrt(1 - y * y);
+                const theta = i * 2.399963229728653; // Golden angle
+                const dir = new THREE.Vector3(
+                    Math.cos(theta) * radiusAtY,
+                    y,
+                    Math.sin(theta) * radiusAtY
+                );
+
+                let energy = blastEnergy;
+                for (let step = 0; step <= maxRadius; step += 0.5) {
+                    const px = Math.round(centerGrid.x + dir.x * step);
+                    const py = Math.round(centerGrid.y + dir.y * step);
+                    const pz = Math.round(centerGrid.z + dir.z * step);
+
+                    if (!inBounds(px, py, pz)) break;
+                    const idx = getIndex(px, py, pz);
+                    const mat = voxelGrid[idx];
+
+                    if (mat !== MAT_AIR) {
+                        const res = MATERIALS[mat].blastResistance;
+                        if (energy >= res) {
+                            energy -= res * 0.75;
+                            destroyVoxelAt(px, py, pz, 3);
+                            destroyed = true;
+                        } else {
+                            // Blast absorbed by strong material (e.g., Steel beam)
                             break;
                         }
+                    } else {
+                        energy -= 0.45; // Air attenuation
                     }
+
+                    if (energy <= 0) break;
                 }
             }
 
-            // Check Elevator Car Platforms
-            for (let el of buildingElevators) {
-                const dx = Math.abs(eyePos.x - el.mesh.position.x);
-                const dz = Math.abs(eyePos.z - el.mesh.position.z);
-                if (dx <= el.width * 0.55 && dz <= el.depth * 0.55) {
-                    const deckTop = el.mesh.position.y + 0.15;
-                    if (deckTop <= footY + 1.2) {
-                        maxFloorEyeY = Math.max(maxFloorEyeY, deckTop + 1.85);
-                    }
-                }
-            }
-
-            return maxFloorEyeY;
-        }
-
-        // =========================================================================
-        // 11. MODE SWITCHING: ORBIT, WALK MODE & VEHICLE / AIRCRAFT CONTROL
-        // =========================================================================
-        function updateOrbitCamera() {
-            camera.up.set(0, 1, 0);
-            const x = camTarget.x + camDistance * Math.sin(camYaw) * Math.cos(camPitch);
-            const y = Math.max(1.2, camTarget.y + camDistance * Math.sin(camPitch));
-            const z = camTarget.z + camDistance * Math.cos(camYaw) * Math.cos(camPitch);
-            camera.position.set(x, y, z);
-            camera.lookAt(camTarget);
-            camera.rotation.z = 0;
-        }
-
-        function safeRequestPointerLock() {
-            try {
-                const el = renderer.domElement;
-                if (el && el.requestPointerLock) {
-                    const res = el.requestPointerLock();
-                    if (res && typeof res.catch === 'function') res.catch(() => {});
-                }
-            } catch (e) {}
-        }
-
-        function safeExitPointerLock() {
-            try {
-                if (document.pointerLockElement && document.exitPointerLock) {
-                    document.exitPointerLock();
-                }
-            } catch (e) {}
-        }
-
-        function toggleWalkMode() {
-            if (controlledVehicle) exitVehicle();
-            isWalkMode = !isWalkMode;
-            const walkHud = document.getElementById('walk-hud');
-            const btn = document.getElementById('btn-walk');
-
-            if (isWalkMode) {
-                walkPos.set(camTarget.x, 2.0, camTarget.z);
-                walkPos.y = getSolidFloorUnderPlayer(walkPos);
-                walkYaw = camYaw;
-                walkPitch = 0;
-                walkVelY = 0;
-                walkHud.classList.remove('hidden');
-                btn.classList.add('ring-2', 'ring-indigo-400');
-                safeRequestPointerLock();
-                showToast('🚶 Entered Walk Mode! Walk through the Terminal or press [F] in Elevators.', 'sky');
-            } else {
-                walkHud.classList.add('hidden');
-                document.getElementById('gate-prompt').classList.add('hidden');
-                btn.classList.remove('ring-2', 'ring-indigo-400');
-                safeExitPointerLock();
-                camTarget.set(walkPos.x, Math.max(4, walkPos.y), walkPos.z);
-                updateOrbitCamera();
+            if (destroyed) {
+                computeStructuralLoad();
+                rebuildVoxelMeshes();
+                checkStructuralIntegrity();
             }
         }
 
-        function toggleVehicleControl() {
-            if (controlledVehicle) {
-                exitVehicle();
-                return;
-            }
-
-            // If standing at a Level 2 Jetbridge Gate, board the docked airliner immediately!
-            if (isWalkMode && nearestGateAircraft && !nearestGateAircraft.isWrecked) {
-                enterVehicle(nearestGateAircraft);
-                return;
-            }
-
-            const refPos = isWalkMode ? walkPos : camTarget;
-            let closest = null;
-            let bestDist = 36;
-
-            structures.forEach(s => {
-                if (!s.meta.isVehicle || s.voxels.length === 0) return;
-                const d = refPos.distanceTo(s.group.position);
-                if (d < bestDist) {
-                    bestDist = d;
-                    closest = s;
-                }
+        // Tool 3: Wrecking Ball Cannon
+        function fireWreckingBall(targetWorldPos) {
+            const ballMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.25,
+                metalness: 0.9
             });
+            const mesh = new THREE.Mesh(sphereGeo, ballMat);
+            mesh.position.copy(camera.position).add(new THREE.Vector3(0, -0.5, 0));
+            mesh.castShadow = true;
+            scene.add(mesh);
 
-            if (!closest) {
-                showToast('No driveable plane or car nearby! Spawn one [B] or move closer.', 'slate');
-                return;
+            const dir = targetWorldPos.clone().sub(mesh.position).normalize();
+            const speed = 38;
+
+            projectiles.push({
+                mesh,
+                vel: dir.multiplyScalar(speed),
+                momentum: 26.0,
+                life: 4.0
+            });
+        }
+
+        // Tool 4: Precision Plasma Blowtorch
+        function useBlowtorch(hitGrid) {
+            let destroyed = false;
+            for (let dy = 0; dy <= 1; dy++) {
+                for (let dx = 0; dx <= 1; dx++) {
+                    if (destroyVoxelAt(hitGrid.x + dx, hitGrid.y + dy, hitGrid.z, 3)) {
+                        destroyed = true;
+                    }
+                }
             }
-            if (closest.isWrecked) {
-                showToast(`💥 That ${closest.meta.name} is WRECKED and cannot be driven!`, 'rose');
-                return;
+            if (destroyed) {
+                const wp = gridToWorld(hitGrid.x, hitGrid.y, hitGrid.z);
+                spawnFlashLight(wp, 0x38bdf8, 5, 8);
+                computeStructuralLoad();
+                rebuildVoxelMeshes();
+                checkStructuralIntegrity();
             }
-            enterVehicle(closest);
         }
 
-        function enterVehicle(veh) {
-            if (isWalkMode) {
-                isWalkMode = false;
-                document.getElementById('walk-hud').classList.add('hidden');
-                document.getElementById('gate-prompt').classList.add('hidden');
-                document.getElementById('btn-walk').classList.remove('ring-2', 'ring-indigo-400');
-                safeExitPointerLock();
-            }
-            controlledVehicle = veh;
-            document.getElementById('vehicle-hud').classList.remove('hidden');
-            document.getElementById('veh-name').textContent = veh.meta.name;
-            const hint = veh.meta.vehType === 'airplane'
-                ? 'W/S Throttle • A/D Turn • Space Pitch Up • Shift Pitch Down • [E] Exit'
-                : (veh.meta.vehType === 'helicopter'
-                    ? 'Space Ascend • Shift Descend • W/S Forward/Back • A/D Turn • [E] Exit'
-                    : 'W/S Drive/Reverse • A/D Steer • Space Nitro Boost • [E] Exit');
-            document.getElementById('veh-controls-hint').textContent = hint;
-            showToast(`✈️ Boarded ${veh.meta.name}! Ready for departure.`, 'emerald');
-        }
+        // --- RAYCASTING & INTERACTION ---
+        function getTargetHit() {
+            raycaster.setFromCamera(mouseNDC, camera);
+            const meshList = Object.values(instancedMeshes);
+            const intersects = raycaster.intersectObjects(meshList, false);
 
-        function exitVehicle() {
-            if (!controlledVehicle) return;
-            const pos = controlledVehicle.group.position.clone();
-            controlledVehicle = null;
-            document.getElementById('vehicle-hud').classList.add('hidden');
-            camTarget.set(pos.x, Math.max(5, pos.y + 3), pos.z + 12);
-            updateOrbitCamera();
-        }
-
-        // =========================================================================
-        // 12. UI HELPERS & SPAWNER DRAWER
-        // =========================================================================
-        function selectTool(tool) {
-            currentTool = tool;
-            pendingSpawnType = null;
-            placementGhost.visible = false;
-            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-            const activeBtn = document.getElementById(`tool-${tool}`);
-            if (activeBtn) activeBtn.classList.add('active');
-        }
-
-        function toggleSpawnerDrawer() {
-            const drawer = document.getElementById('spawner-drawer');
-            drawer.classList.toggle('hidden');
-        }
-
-        function populateSpawnerUI() {
-            const grid = document.getElementById('spawn-grid');
-            grid.innerHTML = '';
-            CATALOG.forEach(item => {
-                const btn = document.createElement('button');
-                btn.className = 'spawn-card p-2 rounded-xl bg-slate-800/75 border border-slate-700/70 flex flex-col items-center text-center';
-                btn.innerHTML = `
-                    <span class="text-xl">${item.icon}</span>
-                    <span class="text-[11px] font-bold text-slate-100 mt-1 leading-tight">${item.name}</span>
-                    <span class="text-[9px] uppercase tracking-wider text-sky-400 mt-0.5">${item.category}</span>
-                `;
-                btn.onclick = () => {
-                    pendingSpawnType = item.id;
-                    placementGhost.visible = true;
-                    toggleSpawnerDrawer();
-                    showToast(`📍 Click anywhere on the map to spawn ${item.name}`, 'sky');
+            if (intersects.length > 0) {
+                const hit = intersects[0];
+                // Step slightly inside the hit face along normal to get exact voxel coordinate
+                const insidePoint = hit.point.clone().addScaledVector(hit.face.normal, -0.25);
+                const outsidePoint = hit.point.clone().addScaledVector(hit.face.normal, 0.35);
+                return {
+                    grid: worldToGrid(insidePoint.x, insidePoint.y, insidePoint.z),
+                    worldHit: hit.point,
+                    worldOutside: outsidePoint
                 };
-                grid.appendChild(btn);
-            });
+            }
+
+            // Fallback: intersect ground plane
+            const ground = scene.getObjectByName('ground');
+            if (ground) {
+                const gHits = raycaster.intersectObject(ground);
+                if (gHits.length > 0) {
+                    return {
+                        grid: null,
+                        worldHit: gHits[0].point,
+                        worldOutside: gHits[0].point.clone().add(new THREE.Vector3(0, 0.3, 0))
+                    };
+                }
+            }
+            return null;
         }
 
-        function toggleSlowMo() {
-            timeScale = timeScale === 1.0 ? 0.25 : 1.0;
-            document.getElementById('slowmo-label').textContent = `${timeScale.toFixed(2).replace('.00', '.0')}x`;
-            showToast(timeScale < 1 ? '⏱️ Slow Motion Activated (0.25x)' : '▶️ Normal Speed (1.0x)', 'sky');
+        function handleToolAction(isInitialClick) {
+            const hit = getTargetHit();
+            if (!hit) return;
+
+            if (currentTool === 1 && isInitialClick && hit.grid) {
+                useSledgehammer(hit.grid);
+            } else if (currentTool === 2 && isInitialClick) {
+                placeExplosive(hit.worldOutside);
+            } else if (currentTool === 3 && isInitialClick) {
+                fireWreckingBall(hit.worldHit);
+            } else if (currentTool === 4 && hit.grid && torchCooldown <= 0) {
+                useBlowtorch(hit.grid);
+                torchCooldown = 0.05;
+            }
         }
 
-        function toggleHelp() {
-            document.getElementById('help-modal').classList.toggle('hidden');
+        // --- CAMERA CONTROLS ---
+        function updateCameraPosition() {
+            const sinPhi = Math.sin(camSpherical.phi);
+            camera.position.set(
+                camTarget.x + camSpherical.radius * sinPhi * Math.sin(camSpherical.theta),
+                camTarget.y + camSpherical.radius * Math.cos(camSpherical.phi),
+                camTarget.z + camSpherical.radius * sinPhi * Math.cos(camSpherical.theta)
+            );
+            camera.lookAt(camTarget);
         }
 
-        function showToast(msg, color = 'sky') {
-            const box = document.getElementById('toast-box');
-            const el = document.createElement('div');
-            const borderMap = {
-                sky: 'border-sky-500/50 text-sky-200',
-                rose: 'border-rose-500/50 text-rose-200',
-                emerald: 'border-emerald-500/50 text-emerald-200',
-                amber: 'border-amber-500/50 text-amber-200',
-                slate: 'border-slate-500/50 text-slate-200'
-            };
-            el.className = `glass-panel px-4 py-2 rounded-xl text-xs font-bold border ${borderMap[color] || borderMap.sky} transition-opacity duration-300`;
-            el.textContent = msg;
-            box.appendChild(el);
-            setTimeout(() => {
-                el.style.opacity = '0';
-                setTimeout(() => el.remove(), 300);
-            }, 3200);
-        }
-
-        function resetWorld() {
-            if (controlledVehicle) exitVehicle();
-            structures.forEach(s => {
-                scene.remove(s.group);
-                if (s.instancedMesh) s.instancedMesh.dispose();
-            });
-            structures = [];
-            buildingElevators.forEach(el => scene.remove(el.mesh));
-            buildingElevators = [];
-            baggageItems.forEach(b => scene.remove(b.mesh));
-            baggageItems = [];
-            blastCraters.forEach(c => {
-                scene.remove(c.mesh);
-                c.mesh.traverse(child => {
-                    if (child.geometry) child.geometry.dispose();
-                    if (child.material) child.material.dispose();
-                });
-            });
-            blastCraters = [];
-            clearLooseDebris();
-            c4Charges.forEach(c => scene.remove(c.mesh));
-            c4Charges = [];
-            vortexFields.forEach(v => scene.remove(v.mesh));
-            vortexFields = [];
-
-            buildInitialWorld();
-            showToast('🔄 Dual-Airport & Metropolis World Reset!', 'sky');
-        }
-
-        // =========================================================================
-        // 13. INPUT & WINDOW EVENT LISTENERS
-        // =========================================================================
         function setupEvents() {
+            const dom = renderer.domElement;
+
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
                 camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
             });
 
-            window.addEventListener('keydown', e => {
-                keys[e.code] = true;
-                if (e.code === 'Digit1') selectTool('rocket');
-                else if (e.code === 'Digit2') selectTool('cannon');
-                else if (e.code === 'Digit3') selectTool('laser');
-                else if (e.code === 'Digit4') selectTool('c4');
-                else if (e.code === 'Digit5') selectTool('blackhole');
-                else if (e.code === 'Digit6') selectTool('meteor');
-                else if (e.code === 'Digit7') selectTool('plasma');
-                else if (e.code === 'Digit8') selectTool('vortex');
-                else if (e.code === 'Digit9') selectTool('cluster');
-                else if (e.code === 'KeyC') detonateAllC4();
-                else if (e.code === 'KeyV') toggleWalkMode();
-                else if (e.code === 'KeyE') toggleVehicleControl();
-                else if (e.code === 'KeyF') triggerNearestElevator();
-                else if (e.code === 'KeyB') toggleSpawnerDrawer();
-                else if (e.code === 'KeyT') toggleSlowMo();
-                else if (e.code === 'KeyR') resetWorld();
-            });
-
-            window.addEventListener('keyup', e => {
-                keys[e.code] = false;
-            });
-
-            const dom = renderer.domElement;
             dom.addEventListener('contextmenu', e => e.preventDefault());
 
-            dom.addEventListener('mousedown', e => {
-                initAudio();
-                if (e.button === 2) {
-                    isRightDragging = true;
-                    prevMouse = { x: e.clientX, y: e.clientY };
-                    return;
-                }
-                if (e.button === 0) {
-                    if (isWalkMode && document.pointerLockElement !== dom) {
-                        safeRequestPointerLock();
-                    }
+            dom.addEventListener('pointerdown', (e) => {
+                updateMouseNDC(e);
+                lastMouse = { x: e.clientX, y: e.clientY };
 
-                    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-                    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
-                    raycaster.setFromCamera(isWalkMode ? new THREE.Vector2(0, 0) : mouseNDC, camera);
-
-                    if (pendingSpawnType) {
-                        const hitPt = new THREE.Vector3();
-                        if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt)) {
-                            spawnVoxelEntity(pendingSpawnType, hitPt, 0);
-                            playSound('spawn');
-                            showToast(`✅ Spawned ${CATALOG.find(c => c.id === pendingSpawnType).name}`, 'emerald');
-                            pendingSpawnType = null;
-                            placementGhost.visible = false;
-                        }
-                        return;
-                    }
-
-                    fireWeaponFromRay(raycaster.ray);
+                if (e.button === 2 || e.shiftKey) {
+                    isRightMouseDown = true;
+                } else if (e.button === 0) {
+                    isMouseDown = true;
+                    handleToolAction(true);
                 }
             });
 
-            window.addEventListener('mousemove', e => {
-                if (isWalkMode) {
-                    if (document.pointerLockElement === dom) {
-                        walkYaw -= e.movementX * 0.0024;
-                        walkPitch = Math.max(-1.35, Math.min(1.35, walkPitch - e.movementY * 0.0024));
-                    } else if (isRightDragging) {
-                        walkYaw -= (e.clientX - prevMouse.x) * 0.005;
-                        walkPitch = Math.max(-1.35, Math.min(1.35, walkPitch - (e.clientY - prevMouse.y) * 0.005));
-                        prevMouse = { x: e.clientX, y: e.clientY };
-                    }
-                    return;
+            window.addEventListener('pointermove', (e) => {
+                updateMouseNDC(e);
+
+                if (isRightMouseDown) {
+                    const dx = e.clientX - lastMouse.x;
+                    const dy = e.clientY - lastMouse.y;
+                    camSpherical.theta -= dx * 0.007;
+                    camSpherical.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.04, camSpherical.phi - dy * 0.007));
+                    updateCameraPosition();
+                } else if (isMouseDown && currentTool === 4) {
+                    // Continuous cutting with Blowtorch
+                    handleToolAction(false);
                 }
 
-                if (isRightDragging) {
-                    camYaw -= (e.clientX - prevMouse.x) * 0.006;
-                    camPitch = Math.max(0.08, Math.min(1.42, camPitch + (e.clientY - prevMouse.y) * 0.006));
-                    prevMouse = { x: e.clientX, y: e.clientY };
-                    updateOrbitCamera();
-                }
+                lastMouse = { x: e.clientX, y: e.clientY };
 
-                if (pendingSpawnType) {
-                    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-                    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
-                    raycaster.setFromCamera(mouseNDC, camera);
-                    const hitPt = new THREE.Vector3();
-                    if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt)) {
-                        placementGhost.position.set(hitPt.x, 2.5, hitPt.z);
-                    }
+                // Update 3D Cursor indicator
+                const hit = getTargetHit();
+                if (hit && hit.grid && inBounds(hit.grid.x, hit.grid.y, hit.grid.z)) {
+                    hoverCursorMesh.visible = true;
+                    gridToWorld(hit.grid.x, hit.grid.y, hit.grid.z, hoverCursorMesh.position);
+                } else {
+                    hoverCursorMesh.visible = false;
                 }
             });
 
-            window.addEventListener('mouseup', e => {
-                if (e.button === 2) isRightDragging = false;
+            window.addEventListener('pointerup', () => {
+                isMouseDown = false;
+                isRightMouseDown = false;
             });
 
-            dom.addEventListener('wheel', e => {
-                if (isWalkMode || controlledVehicle) return;
-                camDistance = Math.max(14, Math.min(260, camDistance + e.deltaY * 0.05));
-                updateOrbitCamera();
-            }, { passive: true });
+            dom.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camSpherical.radius = Math.max(10, Math.min(75, camSpherical.radius + e.deltaY * 0.02));
+                updateCameraPosition();
+            }, { passive: false });
+
+            // Keyboard Shortcuts
+            window.addEventListener('keydown', (e) => {
+                keysPressed[e.code] = true;
+                if (e.key === '1') selectTool(1);
+                if (e.key === '2') selectTool(2);
+                if (e.key === '3') selectTool(3);
+                if (e.key === '4') selectTool(4);
+                if (e.key.toLowerCase() === 'v') toggleArchitectVision();
+                if (e.key.toLowerCase() === 'r') resetCurrentBuilding();
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keysPressed[e.code] = false;
+            });
         }
 
-        // =========================================================================
-        // 14. MAIN SIMULATION & RENDER LOOP
-        // =========================================================================
-        function animate() {
-            requestAnimationFrame(animate);
+        function updateMouseNDC(e) {
+            mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        }
 
-            const rawDt = Math.min(clock.getDelta(), 0.05);
-            const dt = rawDt * timeScale;
+        // --- UI ACTIONS ---
+        function selectTool(id) {
+            currentTool = id;
+            for (let i = 1; i <= 4; i++) {
+                const btn = document.getElementById(`tool-${i}`);
+                if (i === id) btn.classList.add('active');
+                else btn.classList.remove('active');
+            }
+            const names = {
+                1: '🔨 Sledgehammer Equipped',
+                2: '💣 C4 Explosive Equipped (Click to Plant)',
+                3: '☄️ Wrecking Ball Cannon Equipped',
+                4: '🔥 Plasma Blowtorch Equipped (Hold Click to Cut)'
+            };
+            showToast(names[id]);
+        }
 
-            // 1. Animate Baggage Claim Suitcases on Level 1 Arrivals
-            baggageItems.forEach(b => {
-                b.angle += dt * 0.85;
-                b.mesh.position.set(
-                    b.cx + Math.cos(b.angle) * 2.1,
-                    1.15,
-                    b.cz + Math.sin(b.angle) * 1.4
-                );
-                b.mesh.rotation.y = -b.angle;
-            });
+        function toggleArchitectVision() {
+            architectVision = !architectVision;
+            const btn = document.getElementById('btn-architect');
+            const legend = document.getElementById('architect-legend');
 
-            // Cool glowing embers inside ground craters over time
-            blastCraters.forEach(c => {
-                if (c.heat > 0) {
-                    c.heat = Math.max(0, c.heat - dt * 0.14);
-                    c.emberMat.opacity = c.heat * 0.65;
-                }
-            });
+            if (architectVision) {
+                btn.classList.add('architect-active');
+                legend.classList.remove('hidden');
+                showToast('👁️ Architect Vision ON: Structural Stress Heatmap');
+            } else {
+                btn.classList.remove('architect-active');
+                legend.classList.add('hidden');
+                showToast('Architect Vision OFF');
+            }
+            rebuildVoxelMeshes();
+        }
 
-            // 2. Update Building Elevators
-            buildingElevators.forEach(el => {
-                if (el.cablesSnapped) {
-                    if (el.mesh.position.y > 0.3) {
-                        el.fallVel += 26 * dt;
-                        el.mesh.position.y = Math.max(0.3, el.mesh.position.y - el.fallVel * dt);
-                        if (el.mesh.position.y <= 0.35 && el.fallVel > 10) {
-                            triggerExplosion(el.mesh.position.clone(), 4.5, 18, true);
-                            el.fallVel = 0;
-                        }
-                    }
-                    return;
-                }
+        function resetCurrentBuilding() {
+            loadBuildingPreset(currentPreset);
+            showToast('🔄 Structure Rebuilt');
+        }
 
-                const diff = el.targetY - el.mesh.position.y;
-                if (Math.abs(diff) > 0.04) {
-                    const step = Math.sign(diff) * Math.min(Math.abs(diff), 6.5 * dt);
-                    el.mesh.position.y += step;
-                    // Carry player smoothly if standing inside elevator cab
-                    if (isWalkMode) {
-                        const dx = Math.abs(walkPos.x - el.mesh.position.x);
-                        const dz = Math.abs(walkPos.z - el.mesh.position.z);
-                        if (dx <= el.width * 0.55 && dz <= el.depth * 0.55 && Math.abs(walkPos.y - (el.mesh.position.y + 2.0)) < 1.2) {
-                            walkPos.y += step;
-                        }
-                    }
-                } else {
-                    el.autoTimer -= dt;
-                    if (el.autoTimer <= 0) {
-                        el.currentStopIdx = (el.currentStopIdx + 1) % el.stopsY.length;
-                        el.targetY = el.building.group.position.y + el.stopsY[el.currentStopIdx];
-                        el.autoTimer = 5.5;
-                    }
-                }
-            });
+        let toastTimeout;
+        function showToast(text) {
+            const el = document.getElementById('toast-msg');
+            el.textContent = text;
+            el.style.opacity = '1';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                el.style.opacity = '0';
+            }, 1800);
+        }
 
-            // 3. Update Gravity Vortex Fields
-            for (let i = vortexFields.length - 1; i >= 0; i--) {
-                const vf = vortexFields[i];
-                vf.life -= dt;
-                vf.mesh.rotation.y += 8 * dt;
-                vf.mesh.rotation.x += 5 * dt;
+        // --- MAIN SIMULATION LOOP ---
+        const clock = new THREE.Clock();
 
-                looseDebris.forEach(d => {
-                    const toCenter = vf.pos.clone().sub(d.mesh.position);
-                    const dist = toCenter.length();
-                    if (dist < 28 && dist > 0.5) {
-                        d.vel.add(toCenter.normalize().multiplyScalar(55 * dt));
-                    }
-                });
+        function updateSimulation(dt) {
+            if (torchCooldown > 0) torchCooldown -= dt;
 
-                if (vf.life <= 0) {
-                    triggerExplosion(vf.pos, 8.5, 36, true);
-                    scene.remove(vf.mesh);
-                    vortexFields.splice(i, 1);
+            // 1. WASD / Arrow Key Camera Panning
+            const panSpeed = 16 * dt;
+            const forward = new THREE.Vector3();
+            camera.getWorldDirection(forward);
+            forward.y = 0;
+            forward.normalize();
+            const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+            let moved = false;
+            if (keysPressed['KeyW'] || keysPressed['ArrowUp']) { camTarget.addScaledVector(forward, panSpeed); moved = true; }
+            if (keysPressed['KeyS'] || keysPressed['ArrowDown']) { camTarget.addScaledVector(forward, -panSpeed); moved = true; }
+            if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) { camTarget.addScaledVector(right, -panSpeed); moved = true; }
+            if (keysPressed['KeyD'] || keysPressed['ArrowRight']) { camTarget.addScaledVector(right, panSpeed); moved = true; }
+            if (moved) updateCameraPosition();
+
+            // 2. Update Timed C4 Explosives
+            for (let i = activeExplosives.length - 1; i >= 0; i--) {
+                const exp = activeExplosives[i];
+                exp.timer -= dt;
+                // Blinking warning pulse
+                const blink = Math.sin(exp.timer * 28) > 0;
+                exp.mesh.material.emissiveIntensity = blink ? 2.5 : 0.3;
+                exp.mesh.scale.setScalar(blink ? 1.15 : 1.0);
+
+                if (exp.timer <= 0) {
+                    const pos = exp.mesh.position.clone();
+                    scene.remove(exp.mesh);
+                    activeExplosives.splice(i, 1);
+                    detonateExplosive(pos);
                 }
             }
 
-            // 4. Update Active Projectiles
+            // 3. Update Wrecking Ball Projectiles
             for (let i = projectiles.length - 1; i >= 0; i--) {
                 const p = projectiles[i];
                 p.life -= dt;
-                p.vel.y -= p.gravity * dt;
+                p.vel.y -= 18 * dt; // Gravity
                 p.mesh.position.addScaledVector(p.vel, dt);
 
-                let hit = p.mesh.position.y <= 0.25;
-                if (!hit) {
-                    for (let s of structures) {
-                        if (s.voxels.length === 0) continue;
-                        if (p.mesh.position.distanceTo(s.group.position) < 42) {
-                            if (isVoxelSolidAtWorld(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z)) {
-                                hit = true;
-                                break;
+                // Ground bounce
+                if (p.mesh.position.y <= 0.85) {
+                    p.mesh.position.y = 0.85;
+                    p.vel.y = Math.abs(p.vel.y) * 0.55;
+                    p.vel.multiplyScalar(0.85);
+                }
+
+                // Check voxel collisions around sphere
+                const gPos = worldToGrid(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z);
+                let hitSomething = false;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dz = -1; dz <= 1; dz++) {
+                        for (let dx = -1; dx <= 1; dx++) {
+                            const gx = gPos.x + dx, gy = gPos.y + dy, gz = gPos.z + dz;
+                            if (inBounds(gx, gy, gz)) {
+                                const idx = getIndex(gx, gy, gz);
+                                const mat = voxelGrid[idx];
+                                if (mat !== MAT_AIR) {
+                                    const res = MATERIALS[mat].blastResistance;
+                                    if (p.momentum >= res) {
+                                        p.momentum -= res * 0.65;
+                                        p.vel.multiplyScalar(0.92);
+                                        destroyVoxelAt(gx, gy, gz, 4);
+                                        hitSomething = true;
+                                    } else {
+                                        // Bounce off strong steel!
+                                        p.vel.multiplyScalar(-0.45);
+                                        p.momentum = 0;
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                if (hit || p.life <= 0) {
-                    const impactPos = p.mesh.position.clone();
-                    impactPos.y = Math.max(0.2, impactPos.y);
+                if (hitSomething) {
+                    computeStructuralLoad();
+                    rebuildVoxelMeshes();
+                    checkStructuralIntegrity();
+                }
 
-                    if (p.type === 'c4') {
-                        const c4Mesh = new THREE.Mesh(
-                            new THREE.BoxGeometry(0.6, 0.35, 0.6),
-                            new THREE.MeshBasicMaterial({ color: 0x10b981 })
-                        );
-                        c4Mesh.position.copy(impactPos);
-                        scene.add(c4Mesh);
-                        c4Charges.push({ mesh: c4Mesh });
-                        showToast('🧨 C4 Planted! Press [C] to Detonate.', 'emerald');
-                    } else if (p.type === 'blackhole') {
-                        triggerExplosion(impactPos, 9.5, -32, true);
-                    } else if (p.type === 'plasma') {
-                        triggerExplosion(impactPos, 7.8, 30, true);
-                    } else if (p.type === 'vortex') {
-                        const vMesh = new THREE.Mesh(
-                            new THREE.TorusKnotGeometry(1.4, 0.35, 32, 8),
-                            new THREE.MeshBasicMaterial({ color: 0x2dd4bf, wireframe: true })
-                        );
-                        vMesh.position.copy(impactPos).add(new THREE.Vector3(0, 2.5, 0));
-                        scene.add(vMesh);
-                        vortexFields.push({ mesh: vMesh, pos: vMesh.position.clone(), life: 2.2 });
-                    } else if (p.type === 'cluster') {
-                        triggerExplosion(impactPos, 4.5, 20, true);
-                        for (let c = 0; c < 5; c++) {
-                            const subMesh = new THREE.Mesh(
-                                new THREE.SphereGeometry(0.35, 8, 8),
-                                new THREE.MeshBasicMaterial({ color: 0xfb7185 })
-                            );
-                            subMesh.position.copy(impactPos).add(new THREE.Vector3(0, 1.2, 0));
-                            scene.add(subMesh);
-                            const ang = (c / 5) * Math.PI * 2;
-                            projectiles.push({
-                                mesh: subMesh,
-                                type: 'rocket',
-                                vel: new THREE.Vector3(Math.cos(ang) * 14, 14, Math.sin(ang) * 14),
-                                gravity: 24,
-                                life: 2.5
-                            });
-                        }
-                    } else {
-                        const rad = p.type === 'meteor' ? 11.0 : (p.type === 'cannon' ? 6.5 : 5.2);
-                        triggerExplosion(impactPos, rad, 26, true);
-                    }
-
+                if (p.life <= 0) {
                     scene.remove(p.mesh);
                     projectiles.splice(i, 1);
                 }
             }
 
-            // 5. Update Loose Physics Debris & Smoke
-            for (let i = looseDebris.length - 1; i >= 0; i--) {
-                const d = looseDebris[i];
-                d.life -= dt;
-                d.vel.y -= 24 * dt;
-                d.mesh.position.addScaledVector(d.vel, dt);
-                d.mesh.rotation.x += d.rotVel.x * dt;
-                d.mesh.rotation.y += d.rotVel.y * dt;
+            // 4. Update Falling Detached Voxel Clusters
+            for (let i = fallingClusters.length - 1; i >= 0; i--) {
+                const c = fallingClusters[i];
+                c.age += dt;
+                c.vel.y -= 24 * dt; // Gravity acceleration
 
-                if (d.mesh.position.y < 0.4) {
-                    d.mesh.position.y = 0.4;
-                    d.vel.y *= -0.35;
-                    d.vel.x *= 0.75;
-                    d.vel.z *= 0.75;
-                }
+                c.group.position.addScaledVector(c.vel, dt);
+                c.group.rotation.x += c.angVel.x * dt;
+                c.group.rotation.y += c.angVel.y * dt;
+                c.group.rotation.z += c.angVel.z * dt;
 
-                if (d.life <= 0) {
-                    scene.remove(d.mesh);
-                    looseDebris.splice(i, 1);
+                // Ground impact -> Shatter cluster into dynamic debris particles!
+                if (c.group.position.y <= c.halfHeight) {
+                    const step = Math.max(1, Math.floor(c.voxels.length / 28));
+                    for (let k = 0; k < c.voxels.length; k += step) {
+                        const v = c.voxels[k];
+                        const burstPos = c.group.position.clone().add(new THREE.Vector3(
+                            (Math.random() - 0.5) * 2.5,
+                            0.4,
+                            (Math.random() - 0.5) * 2.5
+                        ));
+                        spawnDebrisBurst(burstPos, v.mat, 2);
+                    }
+                    scene.remove(c.group);
+                    fallingClusters.splice(i, 1);
                 }
             }
 
-            for (let i = explosionParticles.length - 1; i >= 0; i--) {
-                const ep = explosionParticles[i];
-                ep.life -= dt;
-                ep.mesh.position.addScaledVector(ep.vel, dt);
-                if (ep.grow > 0) ep.mesh.scale.addScalar(ep.grow * dt);
-                if (ep.mesh.material.transparent) {
-                    ep.mesh.material.opacity = Math.max(0, ep.life / ep.maxLife);
+            // 5. Update Debris Particles
+            for (let i = debrisParticles.length - 1; i >= 0; i--) {
+                const p = debrisParticles[i];
+                p.life -= dt;
+                p.vel.y -= 26 * dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+                p.mesh.rotation.x += p.rotVel.x * dt;
+                p.mesh.rotation.y += p.rotVel.y * dt;
+                p.mesh.rotation.z += p.rotVel.z * dt;
+
+                // Floor bounce
+                if (p.mesh.position.y <= 0.16) {
+                    p.mesh.position.y = 0.16;
+                    p.vel.y = Math.abs(p.vel.y) * 0.4;
+                    p.vel.x *= 0.75;
+                    p.vel.z *= 0.75;
+                    p.rotVel.multiplyScalar(0.6);
                 }
-                if (ep.life <= 0) {
-                    scene.remove(ep.mesh);
-                    explosionParticles.splice(i, 1);
+
+                // Shrink smoothly before despawn
+                if (p.life < 0.5) {
+                    p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+                }
+
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    debrisParticles.splice(i, 1);
                 }
             }
 
-            // Smoking Wreck Plumes
-            structures.forEach(s => {
-                if (s.isWrecked && Math.random() < 0.28 && explosionParticles.length < 180) {
-                    const smoke = new THREE.Mesh(
-                        new THREE.BoxGeometry(1.2, 1.2, 1.2),
-                        new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.75 })
-                    );
-                    smoke.position.copy(s.group.position).add(new THREE.Vector3((Math.random()-0.5)*3, 2.5, (Math.random()-0.5)*3));
-                    scene.add(smoke);
-                    explosionParticles.push({
-                        mesh: smoke,
-                        vel: new THREE.Vector3((Math.random()-0.5)*2, 6 + Math.random()*4, (Math.random()-0.5)*2),
-                        life: 1.4,
-                        maxLife: 1.4,
-                        grow: 2.2
-                    });
+            // 6. Update Explosion Point Lights
+            for (let i = flashLights.length - 1; i >= 0; i--) {
+                const fl = flashLights[i];
+                fl.life -= dt;
+                fl.light.intensity = (fl.life / fl.maxLife) * 14;
+                if (fl.life <= 0) {
+                    scene.remove(fl.light);
+                    flashLights.splice(i, 1);
                 }
-            });
-
-            // 6. Vehicle Driving & Aircraft Flight Physics OR Walk Mode Movement
-            if (controlledVehicle && !controlledVehicle.isWrecked) {
-                const activeVeh = controlledVehicle;
-                const vType = activeVeh.meta.vehType;
-                const maxSpd = activeVeh.meta.maxSpeed || 45;
-
-                if (vType === 'airplane') {
-                    if (keys['KeyW']) activeVeh.speed = Math.min(maxSpd, activeVeh.speed + 24 * dt);
-                    if (keys['KeyS']) activeVeh.speed = Math.max(-8, activeVeh.speed - 22 * dt);
-                    if (keys['KeyA']) activeVeh.group.rotation.y += 1.15 * dt;
-                    if (keys['KeyD']) activeVeh.group.rotation.y -= 1.15 * dt;
-
-                    if (keys['Space'] && activeVeh.speed > 20) {
-                        activeVeh.pitch = Math.min(0.45, activeVeh.pitch + 0.65 * dt);
-                    } else if (keys['ShiftLeft'] || keys['ShiftRight']) {
-                        activeVeh.pitch = Math.max(-0.55, activeVeh.pitch - 0.65 * dt);
-                    } else {
-                        activeVeh.pitch *= 0.96;
-                    }
-
-                    activeVeh.group.rotation.x = activeVeh.pitch;
-                    const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), activeVeh.group.rotation.y);
-                    activeVeh.group.position.addScaledVector(forward, activeVeh.speed * dt);
-                    activeVeh.group.position.y += Math.sin(activeVeh.pitch) * activeVeh.speed * dt;
-
-                    if (activeVeh.group.position.y < 0) {
-                        if (activeVeh.pitch < -0.25 && activeVeh.speed > 25) {
-                            triggerExplosion(activeVeh.group.position.clone(), 8.5, 32, true);
-                            activeVeh.wreckVehicle('Hard Nose-Dive Impact');
-                        } else {
-                            activeVeh.group.position.y = 0;
-                            activeVeh.pitch = Math.max(0, activeVeh.pitch);
-                        }
-                    }
-                } else if (vType === 'helicopter') {
-                    if (keys['Space']) activeVeh.group.position.y += 16 * dt;
-                    if (keys['ShiftLeft'] || keys['ShiftRight']) activeVeh.group.position.y = Math.max(0, activeVeh.group.position.y - 16 * dt);
-                    if (keys['KeyW']) activeVeh.speed = Math.min(maxSpd, activeVeh.speed + 26 * dt);
-                    else if (keys['KeyS']) activeVeh.speed = Math.max(-18, activeVeh.speed - 26 * dt);
-                    else activeVeh.speed *= 0.94;
-
-                    if (keys['KeyA']) activeVeh.group.rotation.y += 1.6 * dt;
-                    if (keys['KeyD']) activeVeh.group.rotation.y -= 1.6 * dt;
-
-                    const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), activeVeh.group.rotation.y);
-                    activeVeh.group.position.addScaledVector(forward, activeVeh.speed * dt);
-                } else {
-                    const boost = keys['Space'] ? 1.45 : 1.0;
-                    if (keys['KeyW']) activeVeh.speed = Math.min(maxSpd * boost, activeVeh.speed + 32 * dt);
-                    else if (keys['KeyS']) activeVeh.speed = Math.max(-18, activeVeh.speed - 32 * dt);
-                    else activeVeh.speed *= 0.92;
-
-                    const steerDir = activeVeh.speed >= 0 ? 1 : -1;
-                    if (Math.abs(activeVeh.speed) > 1.0) {
-                        if (keys['KeyA']) activeVeh.group.rotation.y += 1.9 * steerDir * dt;
-                        if (keys['KeyD']) activeVeh.group.rotation.y -= 1.9 * steerDir * dt;
-                    }
-                    const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), activeVeh.group.rotation.y);
-                    activeVeh.group.position.addScaledVector(forward, activeVeh.speed * dt);
-                    activeVeh.group.position.y = 0;
-                }
-
-                // Check Collisions with Other Voxel Structures
-                for (let s of structures) {
-                    if (s === activeVeh || s.voxels.length === 0) continue;
-                    const dist = activeVeh.group.position.distanceTo(s.group.position);
-                    const hitThresh = s.meta.isVehicle ? 7.5 : 14.0;
-                    if (dist < hitThresh && Math.abs(activeVeh.speed) > 14) {
-                        const impactPt = activeVeh.group.position.clone().lerp(s.group.position, 0.45);
-                        const blastRad = (activeVeh.meta.explosive || s.type === 'bldg_fueldepot') ? 11.0 : 6.5;
-                        triggerExplosion(impactPt, blastRad, 28, true);
-                        if (Math.abs(activeVeh.speed) > 18) {
-                            activeVeh.wreckVehicle('High-Speed Crash');
-                        } else {
-                            activeVeh.speed *= -0.35;
-                        }
-                        break;
-                    }
-                }
-
-                // Follow Chase Camera & Live Cockpit HUD
-                const chaseDist = (activeVeh.type === 'airliner' || activeVeh.type === 'a380') ? 34 : 22;
-                const backOffset = new THREE.Vector3(0, 7.5, chaseDist).applyAxisAngle(new THREE.Vector3(0, 1, 0), activeVeh.group.rotation.y);
-                camera.up.set(0, 1, 0);
-                camera.position.lerp(activeVeh.group.position.clone().add(backOffset), 0.14);
-                camera.lookAt(activeVeh.group.position.clone().add(new THREE.Vector3(0, 2.5, 0)));
-                camera.rotation.z = 0;
-
-                document.getElementById('veh-speed').textContent = Math.round(Math.abs(activeVeh.speed) * 4.2);
-                document.getElementById('veh-alt').textContent = Math.round(activeVeh.group.position.y * 3.28);
-                document.getElementById('veh-hp').textContent = `${activeVeh.getIntegrity()}%`;
-
-            } else if (isWalkMode) {
-                const moveSpeed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 16.5 : 10.5;
-                const forward = new THREE.Vector3(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
-                const right = new THREE.Vector3(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
-                const moveDelta = new THREE.Vector3();
-
-                if (keys['KeyW']) moveDelta.add(forward);
-                if (keys['KeyS']) moveDelta.sub(forward);
-                if (keys['KeyD']) moveDelta.add(right);
-                if (keys['KeyA']) moveDelta.sub(right);
-
-                if (moveDelta.lengthSq() > 0) {
-                    moveDelta.normalize().multiplyScalar(moveSpeed * dt);
-
-                    // Axis-Separated Solid Wall & Stair Step-Up Collision
-                    const tryX = walkPos.clone();
-                    tryX.x += moveDelta.x;
-                    if (!checkPlayerBodyCollision(tryX)) {
-                        walkPos.x = tryX.x;
-                    } else {
-                        const stepUpX = tryX.clone();
-                        stepUpX.y += 1.15;
-                        if (!checkPlayerBodyCollision(stepUpX)) {
-                            walkPos.x = stepUpX.x;
-                            walkPos.y = stepUpX.y;
-                        }
-                    }
-
-                    const tryZ = walkPos.clone();
-                    tryZ.z += moveDelta.z;
-                    if (!checkPlayerBodyCollision(tryZ)) {
-                        walkPos.z = tryZ.z;
-                    } else {
-                        const stepUpZ = tryZ.clone();
-                        stepUpZ.y += 1.15;
-                        if (!checkPlayerBodyCollision(stepUpZ)) {
-                            walkPos.z = stepUpZ.z;
-                            walkPos.y = stepUpZ.y;
-                        }
-                    }
-                }
-
-                // Jump & Solid Floor Gravity
-                if (keys['Space'] && onGround) {
-                    walkVelY = 9.5;
-                    onGround = false;
-                }
-                walkVelY -= 24 * dt;
-                walkPos.y += walkVelY * dt;
-
-                const solidEyeFloor = getSolidFloorUnderPlayer(walkPos);
-                if (walkPos.y <= solidEyeFloor) {
-                    walkPos.y = solidEyeFloor;
-                    walkVelY = 0;
-                    onGround = true;
-                } else {
-                    onGround = false;
-                }
-
-                // Update Walk Mode Floor Badge & Jetbridge Gate Boarding Prompt
-                const floorBadge = document.getElementById('walk-floor-badge');
-                if (walkPos.y > 22) floorBadge.textContent = 'TOWER / SKY DECK';
-                else if (walkPos.y > 8.5) floorBadge.textContent = 'LEVEL 2: DEPARTURES & GATES';
-                else floorBadge.textContent = 'LEVEL 1: ARRIVALS / GROUND';
-
-                nearestGateAircraft = null;
-                let nearElevator = false;
-                structures.forEach(s => {
-                    if (s.meta.vehType === 'airplane' && !s.isWrecked && walkPos.distanceTo(s.group.position) < 18) {
-                        nearestGateAircraft = s;
-                    }
-                });
-                buildingElevators.forEach(el => {
-                    if (!el.cablesSnapped && Math.hypot(walkPos.x - el.mesh.position.x, walkPos.z - el.mesh.position.z) < 6) {
-                        nearElevator = true;
-                    }
-                });
-
-                const gatePrompt = document.getElementById('gate-prompt');
-                const gatePromptText = document.getElementById('gate-prompt-text');
-                if (nearestGateAircraft) {
-                    gatePrompt.classList.remove('hidden');
-                    gatePromptText.textContent = `🛫 Gate Boarding Ready — Press [E] to Board ${nearestGateAircraft.meta.name}`;
-                } else if (nearElevator) {
-                    gatePrompt.classList.remove('hidden');
-                    gatePromptText.textContent = '🛗 Elevator Nearby — Press [F] to Ride to Next Floor';
-                } else {
-                    gatePrompt.classList.add('hidden');
-                }
-
-                // Upright First-Person Camera
-                camera.up.set(0, 1, 0);
-                camera.position.copy(walkPos);
-                // Upright First-Person Camera (YXZ Euler prevents roll/tilt when looking around)
-                camera.up.set(0, 1, 0);
-                camera.position.copy(walkPos);
-                camera.rotation.order = 'YXZ';
-                camera.rotation.y = walkYaw;
-                camera.rotation.x = walkPitch;
-                camera.rotation.z = 0;
-
-            } else {
-                // Orbit Camera WASD Panning
-                const panSpeed = 48 * dt;
-                const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
-                const rgt = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
-                let moved = false;
-                if (keys['KeyW']) { camTarget.addScaledVector(fwd, panSpeed); moved = true; }
-                if (keys['KeyS']) { camTarget.addScaledVector(fwd, -panSpeed); moved = true; }
-                if (keys['KeyD']) { camTarget.addScaledVector(rgt, panSpeed); moved = true; }
-                if (keys['KeyA']) { camTarget.addScaledVector(rgt, -panSpeed); moved = true; }
-                if (moved) updateOrbitCamera();
             }
 
-            // 7. Update Telemetry HUD
-            frameCount++;
-            const now = performance.now();
-            if (now - lastFpsTime >= 500) {
-                const fps = Math.round((frameCount * 1000) / (now - lastFpsTime));
-                document.getElementById('stat-fps').textContent = fps;
-                let totalVoxels = 0;
-                structures.forEach(s => totalVoxels += s.voxels.length);
-                document.getElementById('stat-voxels').textContent = totalVoxels.toLocaleString();
-                document.getElementById('stat-debris').textContent = looseDebris.length;
-                frameCount = 0;
-                lastFpsTime = now;
-            }
+            // Update Live Telemetry Counters
+            document.getElementById('stat-clusters').textContent = fallingClusters.length;
+            document.getElementById('stat-particles').textContent = debrisParticles.length;
+        }
 
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            updateSimulation(dt);
             renderer.render(scene, camera);
         }
 
+        // Start simulation on window load
         window.onload = function () {
             init();
+            animate();
         };
     </script>
 </body>
