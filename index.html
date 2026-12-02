@@ -2369,12 +2369,12 @@
                 // Upright First-Person Camera
                 camera.up.set(0, 1, 0);
                 camera.position.copy(walkPos);
-                const lookTarget = new THREE.Vector3(
-                    walkPos.x - Math.sin(walkYaw) * Math.cos(walkPitch),
-                    walkPos.y + Math.sin(walkPitch),
-                    walkPos.z - Math.cos(walkYaw) * Math.cos(walkPitch)
-                );
-                camera.lookAt(lookTarget);
+                // Upright First-Person Camera (YXZ Euler prevents roll/tilt when looking around)
+                camera.up.set(0, 1, 0);
+                camera.position.copy(walkPos);
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = walkYaw;
+                camera.rotation.x = walkPitch;
                 camera.rotation.z = 0;
 
             } else {
