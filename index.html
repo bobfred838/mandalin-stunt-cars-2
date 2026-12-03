@@ -525,27 +525,35 @@
     renderer.toneMappingExposure = 1.08;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0f172a');
-    scene.fog = new THREE.FogExp2('#0f172a', 0.0014);
+    scene.background = new THREE.Color('#87ceeb');
+    scene.fog = new THREE.FogExp2('#a5d8f3', 0.00095);
 
     const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.3, 1400);
 
-    const hemiLight = new THREE.HemisphereLight('#bae6fd', '#1e293b', 0.85);
+    const hemiLight = new THREE.HemisphereLight('#f0f9ff', '#365314', 0.95);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight('#fffbeb', 1.35);
-    dirLight.position.set(160, 260, 140);
+    const dirLight = new THREE.DirectionalLight('#fffbeb', 1.55);
+    dirLight.position.set(180, 290, 150);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
     dirLight.shadow.mapSize.height = 2048;
     dirLight.shadow.camera.near = 10;
-    dirLight.shadow.camera.far = 750;
-    const dShadow = 280;
+    dirLight.shadow.camera.far = 800;
+    const dShadow = 300;
     dirLight.shadow.camera.left = -dShadow;
     dirLight.shadow.camera.right = dShadow;
     dirLight.shadow.camera.top = dShadow;
     dirLight.shadow.camera.bottom = -dShadow;
     scene.add(dirLight);
+
+    // Sun Disc in Sky
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(18, 16, 16),
+      new THREE.MeshBasicMaterial({ color: '#fef08a' })
+    );
+    sunDisc.position.set(360, 520, 300);
+    scene.add(sunDisc);
 
     // ==========================================
     // 4. ARENA WORLD, STUNT RAMPS & TEARDOWN VOXEL CITY
@@ -559,16 +567,16 @@
       c.width = 512;
       c.height = 512;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#1e293b';
+      ctx.fillStyle = '#334155';
       ctx.fillRect(0, 0, 512, 512);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.14)';
       ctx.lineWidth = 2;
       for (let i = 0; i <= 512; i += 64) {
         ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.03)';
-      for (let i = 0; i < 1800; i++) {
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      for (let i = 0; i < 2000; i++) {
         ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
       }
       const tex = new THREE.CanvasTexture(c);
@@ -579,27 +587,40 @@
     }
 
     const groundGeo = new THREE.PlaneGeometry(ARENA_HALF * 2, ARENA_HALF * 2);
-    const groundMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(), roughness: 0.85, metalness: 0.1 });
+    const groundMat = new THREE.MeshStandardMaterial({ map: createAsphaltTexture(), roughness: 0.88, metalness: 0.06 });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
     function createRoadStrip(x, z, w, l, isHorizontal) {
+      // Concrete Sidewalks
+      const walkGeo = new THREE.PlaneGeometry(isHorizontal ? w : w + 6, isHorizontal ? l + 6 : l);
+      const walkMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.9 });
+      const walkMesh = new THREE.Mesh(walkGeo, walkMat);
+      walkMesh.rotation.x = -Math.PI / 2;
+      walkMesh.position.set(x, 0.015, z);
+      walkMesh.receiveShadow = true;
+      scene.add(walkMesh);
+
+      // Dark Asphalt Roadway
       const geo = new THREE.PlaneGeometry(w, l);
-      const mat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.78 });
+      const mat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.82 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, 0.03, z);
       mesh.receiveShadow = true;
       scene.add(mesh);
 
-      const lineGeo = new THREE.PlaneGeometry(isHorizontal ? w : 0.45, isHorizontal ? 0.45 : l);
-      const lineMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
-      const line = new THREE.Mesh(lineGeo, lineMat);
-      line.rotation.x = -Math.PI / 2;
-      line.position.set(x, 0.05, z);
-      scene.add(line);
+      // Double Yellow Center Divider
+      [-0.35, 0.35].forEach(offset => {
+        const lineGeo = new THREE.PlaneGeometry(isHorizontal ? w : 0.24, isHorizontal ? 0.24 : l);
+        const lineMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
+        const line = new THREE.Mesh(lineGeo, lineMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(isHorizontal ? x : x + offset, 0.05, isHorizontal ? z + offset : z);
+        scene.add(line);
+      });
     }
 
     const ROAD_OFFSETS = [-320, 0, 320];
@@ -608,110 +629,210 @@
       createRoadStrip(pos, 0, 22, 680, false);
     });
 
-    // Perimeter Arena Walls
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.6 });
-    [
-      [0, 6, -ARENA_HALF, ARENA_HALF * 2, 12, 8],
-      [0, 6, ARENA_HALF, ARENA_HALF * 2, 12, 8],
-      [-ARENA_HALF, 6, 0, 8, 12, ARENA_HALF * 2],
-      [ARENA_HALF, 6, 0, 8, 12, ARENA_HALF * 2]
-    ].forEach(w => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w[3], w[4], w[5]), wallMat);
-      m.position.set(w[0], w[1], w[2]);
-      scene.add(m);
-    });
+    // Real-Life City Details: Grass Parks, Trees, Streetlamps & Working Traffic Signals
+    const trafficSignals = [];
+    function buildRealLifeCityDetails() {
+      const grassMat = new THREE.MeshStandardMaterial({ color: '#3f6212', roughness: 0.95 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.9 });
+      const foliageMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.8 });
+      const poleMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.6, roughness: 0.4 });
 
-    function addSolidBlock(x, y, z, w, h, d, color = '#334155') {
-      const geo = new THREE.BoxGeometry(w, h, d);
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      solidBlocks.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+      // Grassy City Median Parks in Quadrants
+      [
+        [155, 155, 76, 76],
+        [-245, 95, 58, 58],
+        [245, -95, 58, 58]
+      ].forEach(([gx, gz, gw, gd]) => {
+        const lawn = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), grassMat);
+        lawn.rotation.x = -Math.PI / 2;
+        lawn.position.set(gx, 0.02, gz);
+        lawn.receiveShadow = true;
+        scene.add(lawn);
+
+        for (let t = 0; t < 6; t++) {
+          const tx = gx + (Math.random() - 0.5) * (gw - 12);
+          const tz = gz + (Math.random() - 0.5) * (gd - 12);
+          const tree = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.6, 8), trunkMat);
+          trunk.position.y = 1.8;
+          trunk.castShadow = true;
+          const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 1), foliageMat);
+          crown.position.y = 4.6;
+          crown.castShadow = true;
+          tree.add(trunk, crown);
+          tree.position.set(tx, 0, tz);
+          scene.add(tree);
+        }
+      });
+
+      // Streetlamps & 3-Color Traffic Signals at Major Intersections
+      ROAD_OFFSETS.forEach(ix => {
+        ROAD_OFFSETS.forEach(iz => {
+          const cornerOffsets = [
+            [13.5, 13.5],
+            [-13.5, -13.5]
+          ];
+          cornerOffsets.forEach(([ox, oz], idx) => {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 7.5, 8), poleMat);
+            pole.position.set(ix + ox, 3.75, iz + oz);
+            pole.castShadow = true;
+            scene.add(pole);
+
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.14), poleMat);
+            arm.position.set(ix + ox - Math.sign(ox) * 2.0, 7.2, iz + oz);
+            scene.add(arm);
+
+            const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.36), new THREE.MeshStandardMaterial({ color: '#0f172a' }));
+            housing.position.set(ix + ox - Math.sign(ox) * 3.6, 6.7, iz + oz);
+            scene.add(housing);
+
+            const redMat = new THREE.MeshBasicMaterial({ color: '#450a0a' });
+            const yellowMat = new THREE.MeshBasicMaterial({ color: '#422006' });
+            const greenMat = new THREE.MeshBasicMaterial({ color: '#052e16' });
+
+            const rBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), redMat);
+            rBulb.position.set(0, 0.34, 0.16);
+            const yBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), yellowMat);
+            yBulb.position.set(0, 0, 0.16);
+            const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), greenMat);
+            gBulb.position.set(0, -0.34, 0.16);
+            housing.add(rBulb, yBulb, gBulb);
+
+            trafficSignals.push({
+              x: ix,
+              z: iz,
+              axis: idx === 0 ? 'NS' : 'EW',
+              redMat,
+              yellowMat,
+              greenMat
+            });
+          });
+        });
+      });
+    }
+    buildRealLifeCityDetails();
+
+    // Arena Boundary Walls, Stunt Ramps, Vertical 360 Loop & Half-Pipe Bowl
+    const loopCenter = new THREE.Vector3(0, 26, -155);
+    const loopRadius = 26;
+    const bowlCenter = new THREE.Vector3(175, 0, -155);
+
+    function addStuntRamp(x, z, width, length, height, yawDeg, colorHex) {
+      const yaw = THREE.MathUtils.degToRad(yawDeg);
+      const slopeLen = Math.hypot(length, height);
+      const slopeAngle = Math.atan2(height, length);
+
+      const rampGroup = new THREE.Group();
+      rampGroup.position.set(x, 0, z);
+      rampGroup.rotation.y = yaw;
+
+      const deckMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.35 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.5, slopeLen), deckMat);
+      deck.position.set(0, height / 2, 0);
+      deck.rotation.x = -slopeAngle;
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      rampGroup.add(deck);
+
+      // Support Pillars under high end
+      const supportMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.6 });
+      [-width * 0.42, width * 0.42].forEach(sx => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, height, 0.8), supportMat);
+        pillar.position.set(sx, height / 2, length * 0.44);
+        pillar.castShadow = true;
+        rampGroup.add(pillar);
+      });
+
+      scene.add(rampGroup);
+      ramps.push({ x, z, width, length, height, yaw });
     }
 
-    function addStuntRamp(x, z, width, length, height, yawDeg, color = '#f59e0b') {
-      const shape = new THREE.Shape();
-      shape.moveTo(0, 0);
-      shape.lineTo(length, 0);
-      shape.lineTo(length, height);
-      shape.closePath();
+    function buildStuntStructures() {
+      // Perimeter Guard Walls
+      const wallMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.7 });
+      const wallConfigs = [
+        [0, -ARENA_HALF, ARENA_HALF * 2, 6, 4],
+        [0, ARENA_HALF, ARENA_HALF * 2, 6, 4],
+        [-ARENA_HALF, 0, 4, 6, ARENA_HALF * 2],
+        [ARENA_HALF, 0, 4, 6, ARENA_HALF * 2]
+      ];
+      wallConfigs.forEach(([wx, wz, ww, wh, wd]) => {
+        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wd), wallMat);
+        wMesh.position.set(wx, wh / 2, wz);
+        wMesh.receiveShadow = true;
+        scene.add(wMesh);
+      });
 
-      const extrudeSettings = { depth: width, bevelEnabled: false };
-      const geo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
-      geo.translate(-length / 2, 0, -width / 2);
-      geo.rotateY(Math.PI / 2);
+      // Central Stunt Platform & 4 Launch Ramps
+      const centerPlat = new THREE.Mesh(
+        new THREE.BoxGeometry(26, 9, 26),
+        new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 })
+      );
+      centerPlat.position.set(0, 4.5, 0);
+      centerPlat.castShadow = true;
+      centerPlat.receiveShadow = true;
+      scene.add(centerPlat);
 
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.25 });
-      const mesh = new THREE.Mesh(geo, mat);
-      const yawRad = THREE.MathUtils.degToRad(yawDeg);
-      mesh.position.set(x, 0, z);
-      mesh.rotation.y = yawRad;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
+      addStuntRamp(0, 27, 16, 28, 9, 180, '#f97316');
+      addStuntRamp(0, -27, 16, 28, 9, 0, '#f97316');
+      addStuntRamp(27, 0, 16, 28, 9, -90, '#38bdf8');
+      addStuntRamp(-27, 0, 16, 28, 9, 90, '#38bdf8');
 
-      ramps.push({ x, z, width, length, height, yaw: yawRad });
-    }
+      // High-Speed Boulevard Stunt Ramps
+      addStuntRamp(0, 185, 18, 32, 10.5, 0, '#eab308');
+      addStuntRamp(320, -185, 16, 28, 8.5, 0, '#10b981');
+      addStuntRamp(-320, 192, 16, 28, 8.5, 180, '#f43f5e');
 
-    // Center 4-Way Stunt Pyramid
-    addSolidBlock(0, 4.5, 0, 26, 9, 26, '#1e293b');
-    addStuntRamp(0, 26, 22, 26, 9, 180, '#f59e0b');
-    addStuntRamp(0, -26, 22, 26, 9, 0, '#f59e0b');
-    addStuntRamp(26, 0, 22, 26, 9, -90, '#38bdf8');
-    addStuntRamp(-26, 0, 22, 26, 9, 90, '#38bdf8');
+      // Elevated Sky-Bridge Deck at (-175, 22, -146)
+      const skyDeck = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 1.5, 60),
+        new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.4 })
+      );
+      skyDeck.position.set(-175, 21.25, -146);
+      skyDeck.castShadow = true;
+      skyDeck.receiveShadow = true;
+      scene.add(skyDeck);
+      addStuntRamp(-175, -92, 18, 48, 22, 180, '#38bdf8');
 
-    // Northwest Mega-Ramp & Sky Bridge
-    addStuntRamp(-175, -90, 24, 52, 22, 0, '#ec4899');
-    addSolidBlock(-175, 11, -146, 24, 22, 60, '#334155');
-    addStuntRamp(-175, -202, 24, 52, 22, 180, '#ec4899');
-
-    // Northeast 360 Vertical Loop-de-Loop
-    const loopCenter = new THREE.Vector3(175, 28, -165);
-    const loopRadius = 28;
-    const loopSegments = 36;
-    const loopGeo = new THREE.BoxGeometry(16, 1.4, 5.6);
-    for (let i = 0; i < loopSegments; i++) {
-      const theta = (i / loopSegments) * Math.PI * 2;
-      const mat = new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? '#38bdf8' : '#0284c7', roughness: 0.4 });
-      const seg = new THREE.Mesh(loopGeo, mat);
-      const xOffset = (i / loopSegments - 0.5) * 14;
-      seg.position.set(loopCenter.x + xOffset, loopCenter.y - Math.cos(theta) * loopRadius, loopCenter.z + Math.sin(theta) * loopRadius);
-      seg.rotation.x = theta;
-      seg.castShadow = true;
-      seg.receiveShadow = true;
-      scene.add(seg);
-    }
-
-    // Southwest Half-Pipe Bowl
-    const bowlCenter = new THREE.Vector3(-175, 0, 175);
-    for (let side of [-1, 1]) {
-      for (let step = 0; step < 10; step++) {
-        const a0 = (step / 10) * (Math.PI * 0.46);
-        const a1 = ((step + 1) / 10) * (Math.PI * 0.46);
-        const r = 34;
-        const y0 = r - Math.cos(a0) * r;
-        const y1 = r - Math.cos(a1) * r;
-        const d0 = Math.sin(a0) * r;
-        const d1 = Math.sin(a1) * r;
-        const segLen = Math.hypot(d1 - d0, y1 - y0);
-        const slopeAngle = Math.atan2(y1 - y0, d1 - d0);
-        const geo = new THREE.BoxGeometry(46, 1.5, segLen + 0.4);
-        const mat = new THREE.MeshStandardMaterial({ color: step % 2 === 0 ? '#a855f7' : '#7e22ce', roughness: 0.45 });
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(bowlCenter.x, (y0 + y1) / 2, bowlCenter.z + side * (12 + (d0 + d1) / 2));
-        m.rotation.x = -side * slopeAngle;
-        scene.add(m);
+      // 360 Vertical Loop-de-Loop Ring
+      const segCount = 36;
+      const loopMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35, metalness: 0.5 });
+      for (let s = 0; s < segCount; s++) {
+        const theta = (s / segCount) * Math.PI * 2;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(11, 0.8, 5.2), loopMat);
+        seg.position.set(
+          loopCenter.x,
+          loopCenter.y - Math.cos(theta) * loopRadius,
+          loopCenter.z + Math.sin(theta) * loopRadius
+        );
+        seg.rotation.x = -theta;
+        seg.castShadow = true;
+        scene.add(seg);
       }
-    }
 
-    // Overpass Ramps
-    addStuntRamp(150, -320, 16, 28, 8.5, 90, '#10b981');
-    addStuntRamp(192, -320, 16, 28, 8.5, -90, '#10b981');
-    addStuntRamp(-320, 150, 16, 28, 8.5, 0, '#f43f5e');
-    addStuntRamp(-320, 192, 16, 28, 8.5, 180, '#f43f5e');
+      // Half-Pipe Quarter Bowl at (175, 0, -155)
+      const bowlMat = new THREE.MeshStandardMaterial({ color: '#a855f7', roughness: 0.45 });
+      [-1, 1].forEach(side => {
+        for (let step = 0; step < 12; step++) {
+          const d = (step / 12) * 34;
+          const nextD = ((step + 1) / 12) * 34;
+          const h1 = 34 - Math.sqrt(Math.max(0, 34 * 34 - d * d));
+          const h2 = 34 - Math.sqrt(Math.max(0, 34 * 34 - nextD * nextD));
+          const slabLen = Math.hypot(nextD - d, h2 - h1);
+          const slabAngle = Math.atan2(h2 - h1, nextD - d);
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(46, 0.8, slabLen + 0.3), bowlMat);
+          slab.position.set(
+            bowlCenter.x,
+            (h1 + h2) / 2,
+            bowlCenter.z + side * (12 + (d + nextD) / 2)
+          );
+          slab.rotation.x = -side * slabAngle;
+          slab.receiveShadow = true;
+          scene.add(slab);
+        }
+      });
+    }
+    buildStuntStructures();
 
     // ==========================================
     // 4B. TEARDOWN VOXEL-DESTRUCTIBLE BUILDINGS
@@ -1065,8 +1186,8 @@
         policeLightBar = { redLightMat, blueLightMat, whiteLightMat, redGlow, blueGlow };
       }
 
-      const hlMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe' });
-      const tlMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+      const hlMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      const tlMat = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.45 });
       [-0.68, 0.68].forEach(xPos => {
         const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.08), hlMat);
         hl.position.set(xPos, 0.82, bodyL / 2 + 0.02);
@@ -1117,7 +1238,7 @@
       });
 
       return {
-        root, paintMat, accentMat,
+        root, paintMat, accentMat, tlMat,
         bodyMesh, cabinMesh, splitter, rearBumper, wingGroup, policeLightBar,
         wheels, exhaustFlames, isPlane: false,
         detachedParts: { splitter: false, rearBumper: false, wing: false, wheels: [false, false, false, false] }
@@ -1543,6 +1664,8 @@
       yaw: Math.PI,
       pitch: 0,
       roll: 0,
+      suspPitch: 0,
+      suspRoll: 0,
       angVelPitch: 0,
       angVelRoll: 0,
       angVelYaw: 0,
@@ -2028,12 +2151,10 @@
           awardStunt('POLICE RAM!', 200);
 
           // BUSTED if pinned at low speed with low HP or on foot
-          if ((player.onFoot || (player.health < 25 && player.vel.length() < 12))) {
+          if (player.onFoot || (player.health < 25 && player.vel.length() < 12)) {
             wantedHeat = 0;
             updateWantedUI();
-            awardStunt('BUSTED BY POLICE! (-500 PTS)', 0);
-            totalScore = Math.max(0, totalScore - 500);
-            document.getElementById('hud-score').textContent = totalScore.toLocaleString();
+            awardStunt('BUSTED BY POLICE!', 0);
             resetPlayer();
             return;
           }
@@ -2041,7 +2162,19 @@
       }
     }
 
-    function updateTraffic(dt) {
+    function updateTraffic(dt, nowSec = 0) {
+      // Update 3-color intersection signal cycle (12s cycle: NS Green -> NS Yellow -> EW Green -> EW Yellow)
+      const cycle = nowSec % 12.0;
+      const nsState = cycle < 4.8 ? 'GREEN' : (cycle < 6.0 ? 'YELLOW' : 'RED');
+      const ewState = (cycle >= 6.0 && cycle < 10.8) ? 'GREEN' : (cycle >= 10.8 ? 'YELLOW' : 'RED');
+
+      for (const sig of trafficSignals) {
+        const st = sig.axis === 'NS' ? nsState : ewState;
+        sig.redMat.color.set(st === 'RED' ? '#ef4444' : '#450a0a');
+        sig.yellowMat.color.set(st === 'YELLOW' ? '#facc15' : '#422006');
+        sig.greenMat.color.set(st === 'GREEN' ? '#22c55e' : '#052e16');
+      }
+
       for (let i = 0; i < trafficCars.length; i++) {
         const car = trafficCars[i];
 
@@ -2140,9 +2273,22 @@
         const currentRightOffset = relFromStart.dot(right);
 
         let speedMult = 1.0;
+        let brakingForLight = false;
         if (yieldingToSiren) {
           // Crawl onto the right shoulder first, then come to a full stop while the siren passes
           speedMult = currentRightOffset < 8.8 ? 0.42 : 0.0;
+        } else {
+          // Obey Red & Yellow Traffic Lights when approaching an intersection stop line
+          const isMovingNS = Math.abs(Math.cos(car.yaw)) > 0.7;
+          const myLight = isMovingNS ? nsState : ewState;
+          if ((myLight === 'RED' || myLight === 'YELLOW') && distToGoal > 12 && distToGoal < 26) {
+            speedMult = 0.0;
+            brakingForLight = true;
+          }
+        }
+
+        if (car.meshObj.brakeMat && !yieldingToSiren) {
+          car.meshObj.brakeMat.emissiveIntensity = brakingForLight ? 2.5 : 0.2;
         }
 
         const forward = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
@@ -2649,9 +2795,22 @@
         const targetPitch = -Math.atan2(aheadH - surfaceH, 1.5);
         player.pitch += (targetPitch - player.pitch) * Math.min(1, dt * 12);
         player.roll *= Math.pow(0.02, dt);
+
+        // Realistic Suspension Weight Transfer (Squat on Gas, Nose-Dive on Brake, Body Roll on Turns)
+        const vFwdNow = player.vel.dot(forward);
+        const targetSuspPitch = (brakeRev > 0 && vFwdNow > 3) ? 0.045 : (throttle > 0 ? -0.028 * (player.isNitro ? 1.4 : 1.0) : 0);
+        const targetSuspRoll = -steerInput * THREE.MathUtils.clamp(Math.abs(vFwdNow) / 45, 0, 1) * 0.068;
+        player.suspPitch += (targetSuspPitch - player.suspPitch) * Math.min(1, dt * 10);
+        player.suspRoll += (targetSuspRoll - player.suspRoll) * Math.min(1, dt * 10);
+
+        if (player.meshObj.tlMat) {
+          player.meshObj.tlMat.emissiveIntensity = (brakeRev > 0 || handbrake) ? 3.2 : 0.45;
+        }
       } else if (!onLoop) {
         player.grounded = false;
         player.airTime += dt;
+        player.suspPitch *= Math.pow(0.1, dt);
+        player.suspRoll *= Math.pow(0.1, dt);
       }
 
       // Player vs AI Traffic Collision + Hyper-Realistic Crash Physics
@@ -2728,7 +2887,7 @@
       // Sync Car Mesh Transform & Wheel Animations
       player.meshObj.root.position.copy(player.pos);
       player.meshObj.root.rotation.order = 'YXZ';
-      player.meshObj.root.rotation.set(player.pitch, player.yaw, player.roll);
+      player.meshObj.root.rotation.set(player.pitch + player.suspPitch, player.yaw, player.roll + player.suspRoll);
 
       const targetSteer = steerInput * 0.42;
       player.steerAngle += (targetSteer - player.steerAngle) * Math.min(1, dt * 14);
@@ -3090,7 +3249,7 @@
       const dt = rawDt * timeScale;
 
       updatePlayer(dt);
-      updateTraffic(dt);
+      updateTraffic(dt, now * 0.001);
       updatePolicePursuit(dt, now * 0.001);
       updateRockets(dt);
       updateCharges(dt);
