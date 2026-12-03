@@ -266,7 +266,9 @@
         this.subOsc = null;
         this.gainNode = null;
         this.sirenOsc = null;
+        this.sirenHarmonicOsc = null;
         this.sirenGain = null;
+        this.sirenCycleStart = 0;
       }
 
       toggle() {
@@ -297,22 +299,32 @@
           this.engineOsc.start();
           this.subOsc.start();
 
-          // Dual-tone Police Siren Oscillator
+          // Realistic Multi-Tone Emergency Siren Synthesizer (Primary + Harmonic Horn)
           this.sirenOsc = this.ctx.createOscillator();
+          this.sirenHarmonicOsc = this.ctx.createOscillator();
           this.sirenGain = this.ctx.createGain();
+          const harmonicGain = this.ctx.createGain();
+
           this.sirenOsc.type = 'sawtooth';
-          this.sirenOsc.frequency.value = 660;
+          this.sirenHarmonicOsc.type = 'triangle';
+          this.sirenOsc.frequency.value = 680;
+          this.sirenHarmonicOsc.frequency.value = 1360;
+          harmonicGain.gain.value = 0.35;
           this.sirenGain.gain.value = 0.0;
 
           const sirenFilter = this.ctx.createBiquadFilter();
           sirenFilter.type = 'bandpass';
-          sirenFilter.frequency.value = 950;
-          sirenFilter.Q.value = 1.5;
+          sirenFilter.frequency.value = 1150;
+          sirenFilter.Q.value = 1.1;
 
           this.sirenOsc.connect(sirenFilter);
+          this.sirenHarmonicOsc.connect(harmonicGain);
+          harmonicGain.connect(sirenFilter);
           sirenFilter.connect(this.sirenGain);
           this.sirenGain.connect(this.ctx.destination);
+
           this.sirenOsc.start();
+          this.sirenHarmonicOsc.start();
         }
 
         if (this.ctx.state === 'suspended') {
@@ -348,10 +360,38 @@
 
         if (this.sirenOsc && this.sirenGain) {
           if (isSirenActive) {
-            const wail = Math.sin(nowSec * 6.5) > 0 ? 780 : 590;
-            this.sirenOsc.frequency.setTargetAtTime(wail, now, 0.035);
-            this.sirenGain.gain.setTargetAtTime(0.055, now, 0.05);
+            if (this.sirenCycleStart === 0) this.sirenCycleStart = nowSec;
+            const elapsed = (nowSec - this.sirenCycleStart) % 12.0;
+            let freq = 750;
+            let gainLevel = 0.075;
+
+            if (elapsed < 4.5) {
+              // Mode 1: Classic Long Wail sweep (640 Hz <-> 1380 Hz)
+              const wailPhase = (Math.sin((elapsed / 4.5) * Math.PI * 2 - Math.PI / 2) + 1) * 0.5;
+              freq = 640 + Math.pow(wailPhase, 1.15) * 740;
+            } else if (elapsed < 8.0) {
+              // Mode 2: Rapid Yelp sweep (680 Hz <-> 1440 Hz @ ~3.2 Hz)
+              const yelpPhase = (Math.sin((elapsed - 4.5) * 20.0) + 1) * 0.5;
+              freq = 680 + yelpPhase * 760;
+            } else if (elapsed < 10.6) {
+              // Mode 3: High-frequency Piercer / Phaser (780 Hz <-> 1560 Hz @ ~9 Hz)
+              const phaserPhase = (Math.sin((elapsed - 8.0) * 56.0) + 1) * 0.5;
+              freq = 780 + phaserPhase * 780;
+            } else {
+              // Mode 4: Dual-burst Rumbler Air-Horn warning
+              const hornT = elapsed - 10.6;
+              const pulse = (hornT < 0.52 || (hornT > 0.72 && hornT < 1.32));
+              freq = pulse ? 445 + Math.sin(hornT * 45) * 14 : 660;
+              gainLevel = pulse ? 0.095 : 0.015;
+            }
+
+            this.sirenOsc.frequency.setTargetAtTime(freq, now, 0.018);
+            if (this.sirenHarmonicOsc) {
+              this.sirenHarmonicOsc.frequency.setTargetAtTime(freq * 1.995, now, 0.018);
+            }
+            this.sirenGain.gain.setTargetAtTime(gainLevel, now, 0.03);
           } else {
+            this.sirenCycleStart = 0;
             this.sirenGain.gain.setTargetAtTime(0.0, now, 0.05);
           }
         }
@@ -1738,6 +1778,19 @@
       cab.position.set(0, 0.42 + h + cabH / 2 - 0.04, isVan ? -0.2 : -0.15);
       group.add(cab);
 
+      // Amber Hazard / Pull-Over Blinker Lights & Red Brake Lights
+      const hazardMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#f59e0b', emissiveIntensity: 0.0 });
+      const brakeMat = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.2 });
+      [-w * 0.36, w * 0.36].forEach(lx => {
+        const rearHazard = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.08), hazardMat);
+        rearHazard.position.set(lx, 0.42 + h * 0.55, -l / 2 - 0.02);
+        const frontHazard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.08), hazardMat);
+        frontHazard.position.set(lx, 0.42 + h * 0.5, l / 2 + 0.02);
+        const brakeLamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), brakeMat);
+        brakeLamp.position.set(lx * 0.72, 0.42 + h * 0.55, -l / 2 - 0.02);
+        group.add(rearHazard, frontHazard, brakeLamp);
+      });
+
       const tireGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12);
       tireGeo.rotateZ(Math.PI / 2);
       const wheels = [];
@@ -1761,6 +1814,8 @@
         cabinMesh: cab,
         paintMat,
         accentMat: paintMat,
+        hazardMat,
+        brakeMat,
         wheels,
         detachedParts: { splitter: false, rearBumper: false, wing: false, wheels: [false, false, false, false] }
       };
@@ -2044,11 +2099,18 @@
         const right = new THREE.Vector2(-segDir.y, segDir.x);
 
         let laneShift = 4.8;
-        if (policeSirenActive || wantedHeat >= 1.0) {
-          const distToPlayer = car.pos.distanceTo(player.pos);
-          if (distToPlayer < 55) {
-            laneShift = 9.2;
-          }
+        let yieldingToSiren = false;
+        const distToPlayer = car.pos.distanceTo(player.pos);
+        if ((policeSirenActive || wantedHeat >= 1.0) && distToPlayer < 95) {
+          yieldingToSiren = true;
+          laneShift = 10.6; // Pull all the way onto the right curb/shoulder
+        }
+
+        // Flash amber hazard blinkers & illuminate brake lights when pulling over for a siren
+        if (car.meshObj.hazardMat && car.meshObj.brakeMat) {
+          const blinkerOn = yieldingToSiren && (Math.floor(performance.now() / 240) % 2 === 0);
+          car.meshObj.hazardMat.emissiveIntensity = blinkerOn ? 3.5 : 0.0;
+          car.meshObj.brakeMat.emissiveIntensity = yieldingToSiren ? 2.4 : 0.2;
         }
 
         const goalX = tx + right.x * laneShift;
@@ -2070,10 +2132,19 @@
           let diff = desiredYaw - car.yaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          car.yaw += THREE.MathUtils.clamp(diff, -2.8 * dt, 2.8 * dt);
+          car.yaw += THREE.MathUtils.clamp(diff, -3.4 * dt, 3.4 * dt);
         }
 
-        let speedMult = laneShift > 6 ? 0.35 : 1.0;
+        // Check how far right the car has pulled onto the shoulder
+        const relFromStart = new THREE.Vector2(car.pos.x - px, car.pos.z - pz);
+        const currentRightOffset = relFromStart.dot(right);
+
+        let speedMult = 1.0;
+        if (yieldingToSiren) {
+          // Crawl onto the right shoulder first, then come to a full stop while the siren passes
+          speedMult = currentRightOffset < 8.8 ? 0.42 : 0.0;
+        }
+
         const forward = new THREE.Vector3(Math.sin(car.yaw), 0, Math.cos(car.yaw));
         for (let j = 0; j < trafficCars.length; j++) {
           if (i === j) continue;
